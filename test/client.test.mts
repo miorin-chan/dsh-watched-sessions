@@ -33,10 +33,16 @@ const {
   createRuntimeClient,
   createWatchMode,
   createWatched,
+  deriveSearchResults,
   excludeWatchedGroups,
   formatDuration,
+  INITIAL_SEARCH_LANES,
+  mergeSearchPages,
   needsAttention,
   ordinaryCurrent,
+  runSearchLanes,
+  searchFeedback,
+  updateSearchLanes,
   WATCH_MODE_STORAGE_KEY,
   WatchedArea,
   WatchedBrowser,
@@ -309,68 +315,224 @@ test('waits for the native browser and shares its view store and menu actions', 
   assert.equal(f.menu.size + f.labels.size + f.slotListeners.size + f.eventListeners.size + f.workspace.listeners.size + listeners.size, 0)
 })
 
-test('routes sidebar search to the optional service or the injected native callback', async () => {
-  const nativeResult = { items: [{ sessionId: 'alpha', snippet: 'Body match' }], hasMore: false }
-  const mergedResult = { items: [...nativeResult.items, { sessionId: 'beta', snippet: 'Old title: Earlier name' }], hasMore: true }
+const bodyPage = { items: [{ sessionId: 'alpha', snippet: 'Body match' }], hasMore: false }
+const historyPage = {
+  status: 'ready',
+  items: [{ sessionId: 'beta', snippet: 'Old title: Earlier name' }, { sessionId: 'alpha', snippet: 'Old title: Mine' }],
+  hasMore: true,
+}
+const emptyPage = { items: [], hasMore: false }
+const flushSearch = () => new Promise(resolve => setImmediate(resolve))
+
+function launchSearch({ body, history, query = 'needle', filter = 'default', deadline }: {
+  body: Function; history: Function; query?: string; filter?: string; deadline?: number
+}) {
+  const controller = new AbortController()
+  const updates = []
+  let lanes = INITIAL_SEARCH_LANES
+  runSearchLanes(query, filter, controller.signal, body, history, patch => {
+    updates.push(patch)
+    lanes = updateSearchLanes(lanes, patch)
+  }, deadline)
+  return { controller, updates, get lanes() { return lanes } }
+}
+
+function sidebarRows(lanes, filter = 'default', limit = 20) {
+  const remoteIds = [...ids, 'delta']
+  const list = {
+    ids: ['local', ...remoteIds, 'blank', 'child'],
+    byId: {
+      local: session('local', { title: 'Needle now', retainedBy: {} }),
+      ...Object.fromEntries(remoteIds.map(id => [id, session(id, { retainedBy: {} })])),
+      blank: session('blank', { blank: true, retainedBy: {} }),
+      child: session('child', { origin: 'subagent', retainedBy: {} }),
+    },
+    projectionsBySession: {},
+  }
+  const rows = deriveSearchResults(list, [], 'needle', ['gamma'], filter, new Map(), mergeSearchPages(lanes), limit)
+  return { ...rows, items: rows.items.map(({ id, snippet }) => [id, snippet]) }
+}
+
+test('keeps the original body callback and looks up only the optional searchHistory method for every query', async () => {
   const nativeCalls = []
   const providerCalls = []
-  const f = fixture({ nativeSearch: async (...args) => { nativeCalls.push(args); return nativeResult } })
+  const nativeSearch = async (...args) => { nativeCalls.push(args); return bodyPage }
+  const f = fixture({ nativeSearch })
   plugin.apply(f.ctx)
   try {
     const replacement = f.ctx.slots.entriesOfSlot()[0]
-    const { searchSessions } = replacement.inject()
-    const { signal } = new AbortController()
+    const { searchSessions, searchHistory } = replacement.inject()
     const key = 'sessionTitleHistorySearch'
-    assert.equal(await searchSessions('Earlier name', signal, 'default'), nativeResult)
+    assert.equal(searchSessions, nativeSearch)
+    assert.equal(replacement.inject().searchHistory, searchHistory)
+    assert.equal(searchHistory('Earlier name', new AbortController().signal, 'all'), undefined)
+    f.services.set(key, { search() { assert.fail('legacy combined search cannot be called') } })
+    assert.equal(searchHistory('Earlier name', new AbortController().signal, 'all'), undefined)
     f.services.set(key, {
-      value: mergedResult,
-      async search(...args) {
+      page: historyPage,
+      async searchHistory(...args) {
         providerCalls.push(args)
-        return { ok: true, value: this.value }
+        return this.page
       },
     })
-    assert.equal(replacement.inject().searchSessions, searchSessions)
-    for (const filter of ['default', 'show', 'only']) {
-      assert.equal(await searchSessions('Earlier name', signal, filter), mergedResult)
+    for (const [filter, archive] of [['default', 'unarchived'], ['show', 'all'], ['only', 'archived']]) {
+      const run = launchSearch({ body: searchSessions, history: searchHistory, query: 'Earlier name', filter })
+      await flushSearch()
+      assert.deepEqual(providerCalls.at(-1), ['Earlier name', run.controller.signal, archive])
+      assert.deepEqual(run.lanes.history, historyPage)
+      assert.deepEqual(run.lanes.body, { status: 'ready', ...bodyPage })
+      assert.equal(nativeCalls.at(-1).length, 2)
+      assert.equal(nativeCalls.at(-1)[0], 'Earlier name')
+      assert.ok(nativeCalls.at(-1)[1] instanceof AbortSignal)
     }
-    assert.deepEqual(providerCalls, [
-      ['Earlier name', signal, 'unarchived'], ['Earlier name', signal, 'all'], ['Earlier name', signal, 'archived'],
-    ])
-    assert.deepEqual(nativeCalls, [['Earlier name', signal]])
-
-    f.services.set(key, { search: true })
-    assert.equal(await searchSessions('Malformed provider', signal, 'show'), nativeResult)
     f.services.delete(key)
-    assert.equal(await searchSessions('Removed provider', signal, 'only'), nativeResult)
-    assert.deepEqual(nativeCalls, [['Earlier name', signal], ['Malformed provider', signal], ['Removed provider', signal]])
+    const run = launchSearch({ body: searchSessions, history: searchHistory })
+    await flushSearch()
+    assert.deepEqual(run.updates, [{ body: { status: 'ready', ...bodyPage } }])
+    assert.deepEqual(searchFeedback(run.lanes, 1), { pending: false, timedOut: false, noMatches: false })
   } finally {
     f.stop()
   }
 })
 
-test('preserves provider errors and cancellation for the existing sidebar search UI', async () => {
-  const nativeError = new Error('native error')
-  let nativeCalls = 0
-  const f = fixture({ nativeSearch: async () => { nativeCalls++; throw nativeError } })
-  plugin.apply(f.ctx)
-  try {
-    const { searchSessions } = f.ctx.slots.entriesOfSlot()[0].inject()
-    const controller = new AbortController()
-    await assert.rejects(searchSessions('query', controller.signal, 'default'), error => error === nativeError)
-    f.services.set('sessionTitleHistorySearch', {
-      async search(query, signal) {
-        if (query === 'fail') return { ok: false, error: { message: 'remote search failed' } }
-        signal.throwIfAborted()
-      },
-    })
-    await assert.rejects(searchSessions('fail', controller.signal, 'default'), { message: 'remote search failed' })
-    const abort = new DOMException('Search superseded', 'AbortError')
-    controller.abort(abort)
-    await assert.rejects(searchSessions('cancel', controller.signal, 'only'), error => error === abort)
-    assert.equal(nativeCalls, 1)
-  } finally {
-    f.stop()
+for (const first of ['body', 'history']) {
+  test(`publishes ${first} results immediately, retains their position at the cap, and combines duplicate snippets`, async () => {
+    const body = Promise.withResolvers()
+    const history = Promise.withResolvers()
+    const nativePage = {
+      items: [...bodyPage.items, { sessionId: 'delta', snippet: 'Second body match' },
+        { sessionId: 'alpha', snippet: 'Redundant body snippet' }],
+      hasMore: false,
+    }
+    const run = launchSearch({ body: () => body.promise, history: () => history.promise })
+    try {
+      if (first === 'body') body.resolve(nativePage)
+      else history.resolve(historyPage)
+      await flushSearch()
+      assert.equal(searchFeedback(run.lanes, 3).pending, true)
+      const before = sidebarRows(run.lanes, 'default', 3)
+      assert.deepEqual(before.items, first === 'body'
+        ? [['local', undefined], ['alpha', 'Body match'], ['delta', 'Second body match']]
+        : [['local', undefined], ['beta', 'Old title: Earlier name'], ['alpha', 'Old title: Mine']])
+      if (first === 'body') history.resolve(historyPage)
+      else body.resolve(nativePage)
+      await flushSearch()
+      const after = sidebarRows(run.lanes)
+      const capped = sidebarRows(run.lanes, 'default', 3)
+      assert.deepEqual(after.items, first === 'body'
+        ? [['local', undefined], ['alpha', 'Old title: Mine · Body match'], ['delta', 'Second body match'], ['beta', 'Old title: Earlier name']]
+        : [['local', undefined], ['beta', 'Old title: Earlier name'], ['alpha', 'Old title: Mine · Body match'], ['delta', 'Second body match']])
+      assert.deepEqual(capped.items.map(([id]) => id), before.items.map(([id]) => id))
+      assert.equal(capped.hasMore, true)
+      assert.equal(searchFeedback(run.lanes, 3).pending, false)
+    } finally {
+      run.controller.abort()
+    }
+  })
+}
+
+test('retains native archive and visibility filtering, page bounds, and native hasMore', () => {
+  const lanes = {
+    body: {
+      status: 'ready', hasMore: true,
+      items: [
+        { sessionId: 'gamma', snippet: 'Archived body' }, { sessionId: 'alpha', snippet: 'Body match' },
+        { sessionId: 'child', snippet: 'Hidden child' }, { sessionId: 'blank', snippet: 'Hidden blank' },
+      ],
+    },
+    history: { status: 'ready', items: [{ sessionId: 'gamma', snippet: 'Archived history' }], hasMore: false },
   }
+  assert.deepEqual(sidebarRows(lanes, 'default'), { items: [['local', undefined], ['alpha', 'Body match']], hasMore: true })
+  const archivedHit = ['gamma', 'Archived history · Archived body']
+  assert.deepEqual(sidebarRows(lanes, 'only'), { items: [archivedHit], hasMore: true })
+  assert.deepEqual(sidebarRows(lanes, 'show'), {
+    items: [['local', undefined], archivedHit, ['alpha', 'Body match']], hasMore: true,
+  })
+  lanes.body.hasMore = false
+  assert.deepEqual(sidebarRows(lanes, 'show', 2), { items: [['local', undefined], archivedHit], hasMore: true })
+  assert.equal(sidebarRows(lanes, 'default').hasMore, false)
+})
+
+test('body deadline aborts only body, prevents late replies, and leaves history visible', async () => {
+  const body = Promise.withResolvers()
+  const history = Promise.withResolvers()
+  const bodyAborted = Promise.withResolvers()
+  const run = launchSearch({
+    body: (_query, signal) => {
+      signal.addEventListener('abort', () => bodyAborted.resolve(signal.reason), { once: true })
+      return body.promise
+    },
+    history: (_query, signal) => { assert.equal(signal.aborted, false); return history.promise },
+    deadline: 1,
+  })
+  try {
+    assert.equal((await bodyAborted.promise).name, 'TimeoutError')
+    assert.equal(run.controller.signal.aborted, false)
+    assert.deepEqual(searchFeedback(run.lanes, 0), { pending: true, timedOut: true, noMatches: false })
+    history.resolve(historyPage)
+    await flushSearch()
+    assert.deepEqual(searchFeedback(run.lanes, 2), { pending: false, timedOut: true, noMatches: false })
+    assert.deepEqual(mergeSearchPages(run.lanes).items, historyPage.items)
+    const count = run.updates.length
+    body.resolve(bodyPage)
+    await flushSearch()
+    assert.equal(run.updates.length, count)
+  } finally {
+    run.controller.abort()
+  }
+})
+
+test('history timeout is not an empty result and does not prevent the body lane from finishing', async () => {
+  for (const [page, count] of [[bodyPage, 1], [emptyPage, 0]]) {
+    const body = Promise.withResolvers()
+    const run = launchSearch({ body: () => body.promise, history: async () => ({ status: 'timeout' }) })
+    try {
+      await flushSearch()
+      assert.deepEqual(searchFeedback(run.lanes, 0), { pending: true, timedOut: true, noMatches: false })
+      body.resolve(page)
+      await flushSearch()
+      assert.deepEqual(mergeSearchPages(run.lanes).items, page.items)
+      assert.deepEqual(searchFeedback(run.lanes, count), { pending: false, timedOut: true, noMatches: false })
+    } finally {
+      run.controller.abort()
+    }
+  }
+})
+
+test('one failing lane cannot hide the other, and successful empty searches still show no matches', async () => {
+  const failedBody = launchSearch({ body: () => { throw new Error('native failure') }, history: async () => historyPage })
+  const failedHistory = launchSearch({ body: async () => bodyPage, history: async () => { throw new Error('provider failure') } })
+  const empty = launchSearch({ body: async () => emptyPage, history: async () => ({ status: 'ready', ...emptyPage }) })
+  await flushSearch()
+  assert.equal(failedBody.lanes.body.status, 'error')
+  assert.deepEqual(mergeSearchPages(failedBody.lanes).items, historyPage.items)
+  assert.equal(failedHistory.lanes.history.status, 'unavailable')
+  assert.deepEqual(mergeSearchPages(failedHistory.lanes).items, bodyPage.items)
+  assert.deepEqual(searchFeedback(empty.lanes, 0), { pending: false, timedOut: false, noMatches: true })
+})
+
+test('cancellation aborts both lanes and drops late replies after a query or archive change', async () => {
+  const body = Promise.withResolvers()
+  const history = Promise.withResolvers()
+  const stale = launchSearch({
+    query: 'old', filter: 'default',
+    body: (_query, signal) => {
+      signal.addEventListener('abort', () => body.reject(signal.reason), { once: true })
+      return body.promise
+    },
+    history: (_query, signal) => {
+      signal.addEventListener('abort', () => { assert.equal(signal.reason, reason) }, { once: true })
+      return history.promise // Simulate a service that ignores cancellation and resolves late.
+    },
+  })
+  const reason = new DOMException('Search superseded', 'AbortError')
+  stale.controller.abort(reason)
+  assert.equal(await body.promise.catch(error => error), reason)
+  const fresh = launchSearch({ query: 'new', filter: 'only', body: async () => bodyPage, history: () => undefined })
+  history.resolve(historyPage)
+  await flushSearch()
+  assert.deepEqual(stale.updates, [{ history: { status: 'pending' } }])
+  assert.deepEqual(fresh.updates, [{ body: { status: 'ready', ...bodyPage } }])
 })
 
 test('keeps the native view active when its binding is incompatible', () => {

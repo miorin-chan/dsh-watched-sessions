@@ -28,9 +28,7 @@ import {
   IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
   IconWorkspaceTreeOutlineRegular, Menu, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type {
-  SessionListState, SessionSearchResultItem,
-} from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -48,6 +46,9 @@ import type { DraftSource } from '../drafts'
 import { useWatchDrag, type WatchDrag } from '../drag'
 import type { WatchedTranslate } from '../labels'
 import { excludeWatchedGroups, ordinaryCurrent, type OrdinaryListScopeSource } from '../ordinary-list-scope'
+import {
+  INITIAL_SEARCH_LANES, mergeSearchPages, runSearchLanes, searchFeedback, updateSearchLanes, type HistorySearch,
+} from '../sidebar-search'
 import { canWatch, visibleWatchedIds, type Watched } from '../watched'
 import { needsAttention } from '../attention'
 import { returnDropHandlers, WatchedArea, WatchedReturnTarget, watchedReturnClass } from '../watched-area'
@@ -56,8 +57,8 @@ import watchedCss from '../watched.module.css'
 // @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5, src/client/stores.ts: FLAT_SESSION_ORDER_KEY.
 const FLAT_SESSION_ORDER_KEY = '__flat_session_order__'
 
-export type WatchedBrowserProps = Omit<WorkspaceBrowserProps, 'searchSessions'> & {
-  searchSessions: (query: string, signal: AbortSignal, archivedFilter: ArchivedFilter) => ReturnType<WorkspaceBrowserProps['searchSessions']>
+export type WatchedBrowserProps = WorkspaceBrowserProps & {
+  searchHistory: HistorySearch
   watched: Watched
   ordinaryListScope: OrdinaryListScopeSource
   useWatched: import('@deepseek-ai/dsh-client-ui-slots').SnapshotSelectorHook<ReturnType<Watched['getSnapshot']>>
@@ -820,15 +821,7 @@ function FlatList({
   )
 }
 
-interface RemoteSearchState {
-  query: string
-  archivedFilter: ArchivedFilter
-  status: 'idle' | 'loading' | 'ready' | 'error'
-  items: readonly SessionSearchResultItem[]
-  hasMore: boolean
-}
-
-/** Flat search body: local metadata matches plus the current Host result page. */
+/** Local matches plus whichever remote lanes have settled for this query and archive filter. */
 function SearchResults({
   useSessions,
   useSessionStatus,
@@ -838,12 +831,15 @@ function SearchResults({
   archivedSessionIds,
   archivedFilter,
   query,
-  remote,
+  searchSessions,
+  searchHistory,
   resultLimit,
   usePanelInfo,
   useSessionAccess,
   t,
-}: Pick<WorkspaceBrowserProps, 'useSessions' | 'useSessionStatus' | 'open' | 't' | 'usePanelInfo' | 'useSessionAccess'> & {
+  labelWatched,
+}: Pick<WatchedBrowserProps, 'useSessions' | 'useSessionStatus' | 'open' | 't' | 'usePanelInfo' | 'useSessionAccess'
+  | 'searchSessions' | 'searchHistory' | 'labelWatched'> & {
   workspaces: readonly WorkspaceView[]
   archivedSessionIds: readonly SessionNode['id'][]
   /** Search matches follow the archived filter selected for the list. */
@@ -851,15 +847,25 @@ function SearchResults({
   /** Unarchive an archived result row in place. */
   onUnarchive: (id: SessionNode['id']) => void
   query: string
-  remote: RemoteSearchState
   resultLimit: number
 }) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const list = useSessions(s => s)
   const statuses = useSessionStatus(s => s)
-  const currentRemote = remote.query === query && remote.archivedFilter === archivedFilter
-    ? remote
-    : { query, archivedFilter, status: 'loading' as const, items: [], hasMore: false }
+  const [lanes, setLanes] = useState(INITIAL_SEARCH_LANES)
+  useEffect(() => {
+    const controller = new AbortController()
+    setLanes(INITIAL_SEARCH_LANES)
+    const timer = window.setTimeout(() => {
+      runSearchLanes(query, archivedFilter, controller.signal, searchSessions, searchHistory, patch => {
+        setLanes(current => updateSearchLanes(current, patch))
+      })
+    }, SEARCH_DEBOUNCE_MS)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query, archivedFilter, searchSessions, searchHistory])
   const results = useMemo(
     () => deriveSearchResults(
       list,
@@ -868,12 +874,12 @@ function SearchResults({
       archivedSessionIds,
       archivedFilter,
       statuses,
-      currentRemote,
+      mergeSearchPages(lanes),
       resultLimit,
     ),
-    [list, workspaces, query, archivedSessionIds, archivedFilter, statuses, currentRemote, resultLimit],
+    [list, workspaces, query, archivedSessionIds, archivedFilter, statuses, lanes, resultLimit],
   )
-  const pending = currentRemote.status === 'loading'
+  const { pending, timedOut, noMatches } = searchFeedback(lanes, results.items.length)
   const currentId = panelActive
     ? undefined
     : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
@@ -895,8 +901,7 @@ function SearchResults({
           ))}
         </div>
         {pending && (
-          /* Two skeleton rows on an empty list, one when local matches already
-             show and only the content hits are outstanding. */
+          /* Two skeleton rows on an empty list, one when any matches already show. */
           <div role="status" aria-label={t('search.pending')}>
             {(results.items.length === 0 ? [0, 1] : [0]).map(i => (
               <div key={i} className={css.skeletonRow} aria-hidden="true">
@@ -909,9 +914,8 @@ function SearchResults({
             ))}
           </div>
         )}
-        {!pending && results.items.length === 0 && (
-          <div className={css.empty}>{t('search.noMatches')}</div>
-        )}
+        {timedOut && <div className={css.searchStatus} role="status">{labelWatched('searchTimedOut')}</div>}
+        {noMatches && <div className={css.empty}>{t('search.noMatches')}</div>}
         {results.hasMore && (
           <div className={css.searchStatus}>
             {t('search.hasMore', { n: resultLimit })}
@@ -948,6 +952,7 @@ export function WorkspaceBrowser({
   insertWorkspaceBefore,
   unarchiveSession,
   searchSessions,
+  searchHistory,
   searchResultLimit,
   useDirectoryFlow,
   useHostInfo,
@@ -1160,13 +1165,6 @@ export function WorkspaceBrowser({
     return new Set(watchedIds.filter(id => needsAttention(id, context)))
   }, [list, watchedStatuses, pinnedSessionIds, watchedCurrentId, watchedDrafts, watchedIds])
   const returnTargetHandlers = returnDropHandlers(watchDrag)
-  const [remoteSearch, setRemoteSearch] = useState<RemoteSearchState>({
-    query: '',
-    archivedFilter,
-    status: 'idle',
-    items: [],
-    hasMore: false,
-  })
   const searchRoot = useRef<HTMLDivElement | null>(null)
   const searchInput = useRef<HTMLInputElement | null>(null)
   // The list area is this section's own vertical scroller; the sidebar hands wheel
@@ -1264,29 +1262,6 @@ export function WorkspaceBrowser({
     document.addEventListener('click', onClick)
     return () => { document.removeEventListener('click', onClick) }
   }, [normalizedQuery, wide, searchExpanded, searchOnExpand])
-
-  useEffect(() => {
-    if (normalizedQuery === '') {
-      setRemoteSearch({ query: '', archivedFilter, status: 'idle', items: [], hasMore: false })
-      return
-    }
-    const controller = new AbortController()
-    const key = { query: normalizedQuery, archivedFilter }
-    setRemoteSearch({ ...key, status: 'loading', items: [], hasMore: false })
-    const timer = window.setTimeout(() => {
-      searchSessions(normalizedQuery, controller.signal, archivedFilter).then((result) => {
-        if (controller.signal.aborted) return
-        setRemoteSearch({ ...key, status: 'ready', items: result.items, hasMore: result.hasMore })
-      }).catch(() => {
-        if (controller.signal.aborted) return
-        setRemoteSearch({ ...key, status: 'error', items: [], hasMore: false })
-      })
-    }, SEARCH_DEBOUNCE_MS)
-    return () => {
-      window.clearTimeout(timer)
-      controller.abort()
-    }
-  }, [archivedFilter, normalizedQuery, searchSessions])
 
   // The search results' restore button; the row actions own the rest of the
   // Session verbs as slot entries.
@@ -1450,6 +1425,7 @@ export function WorkspaceBrowser({
         {wide && (normalizedQuery !== ''
           ? (
             <SearchResults
+              key={`${archivedFilter}:${normalizedQuery}`}
               usePanelInfo={usePanelInfo}
               useSessionAccess={useSessionAccess}
               useSessions={useSessions}
@@ -1460,9 +1436,11 @@ export function WorkspaceBrowser({
               archivedSessionIds={archivedSessionIds}
               archivedFilter={archivedFilter}
               query={normalizedQuery}
-              remote={remoteSearch}
+              searchSessions={searchSessions}
+              searchHistory={searchHistory}
               resultLimit={searchResultLimit}
               t={t}
+              labelWatched={labelWatched}
             />
           )
           : groupBy === 'flat'

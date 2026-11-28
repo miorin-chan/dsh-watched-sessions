@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsLocale, PropsRuntime, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceBrowserInjected } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { createWorkspaceViewStore } from '@deepseek-ai/dsh-client-ui-workspace/src/client/stores.ts'
+import { deriveSearchResults } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
 import { createElement } from 'react'
 import { needsAttention } from './attention'
 import { WatchedBrowser, type RunRowAction } from './browser'
@@ -20,12 +21,14 @@ import { connectDrafts, type DraftSource } from './drafts'
 import { LABELS, NS } from './labels'
 import { createOrdinaryListScope, excludeWatchedGroups, ordinaryCurrent } from './ordinary-list-scope'
 import { createRuntimeClient, formatDuration, type RuntimeClient } from './runtime'
+import {
+  INITIAL_SEARCH_LANES, isTitleHistorySearch, mergeSearchPages, runSearchLanes, searchFeedback, updateSearchLanes, type HistorySearch,
+} from './sidebar-search'
 import { buildWatchModeCss, WatchModeOverlay, WatchModeSettings } from './watch-mode-settings'
 import { createWatchMode, WATCH_MODE_STORAGE_KEY, type WatchMode } from './watch-mode'
 import { canWatch, createWatched, STORAGE_KEY, type Watched } from './watched'
 import { WatchedArea, WatchedReturnTarget } from './watched-area'
 import { createWatchedSummary } from './watched-summary'
-import type { WatchedBrowserProps } from './upstream/WorkspaceBrowser'
 
 const BUNDLE = '@miorin/dsh-watched-sessions'
 const BROWSER_SLOT = 'sidebar.workspaces'
@@ -42,18 +45,6 @@ const NATIVE_HOOKS = [
 ] as const satisfies readonly (keyof WorkspaceBrowserInjected['hooks'])[]
 
 type ViewStore = ReturnType<typeof createWorkspaceViewStore>
-
-/** Optional client capability provided by the title history plugin. */
-interface SessionTitleHistorySearch {
-  search(query: string, signal: AbortSignal, archive?: 'all' | 'archived' | 'unarchived'): ReturnType<Context['sessions']['search']>
-}
-
-const SEARCH_ARCHIVE_MODES = { default: 'unarchived', show: 'all', only: 'archived' } as const
-
-function isTitleHistorySearch(value: unknown): value is SessionTitleHistorySearch {
-  return typeof value === 'object' && value !== null
-    && 'search' in value && typeof value.search === 'function'
-}
 
 /** This is the stock WorkspaceBrowser registration contract in the pinned runtime. */
 function workspaceBinding(entry: StoredEntry | undefined): { store: ViewStore; injected: WorkspaceBrowserInjected } | undefined {
@@ -113,19 +104,15 @@ function mountBrowser(
     }
     native = winner
     const ordinaryListScope = createOrdinaryListScope()
-    const searchSessions: WatchedBrowserProps['searchSessions'] = async (query, signal, archivedFilter) => {
-      // Resolve on each search so the optional provider can activate or unload independently.
+    const searchHistory: HistorySearch = (query, signal, archive) => {
       const candidate: unknown = ctx.get('sessionTitleHistorySearch')
-      if (!isTitleHistorySearch(candidate)) return binding.injected.searchSessions(query, signal)
-      const result = await candidate.search(query, signal, SEARCH_ARCHIVE_MODES[archivedFilter])
-      if (!result.ok) throw new Error(result.error.message)
-      return result.value
+      if (isTitleHistorySearch(candidate)) return candidate.searchHistory(query, signal, archive)
     }
     const unmount = ctx.slots.register({
       name: BROWSER_SLOT, priority: (winner.options.priority ?? 0) - 1,
       store: binding.store, locale: 'workspace',
       inject: () => ({
-        ...binding.injected, watched, labelWatched, runRowAction, runtime, ordinaryListScope, searchSessions,
+        ...binding.injected, watched, labelWatched, runRowAction, runtime, ordinaryListScope, searchHistory,
         hooks: { ...binding.injected.hooks, watched, watchedDrafts: drafts, watchMode },
       }),
     }, WatchedBrowser)
@@ -209,10 +196,16 @@ export const __test = {
   createRuntimeClient,
   createWatchMode,
   createWatched,
+  deriveSearchResults,
   excludeWatchedGroups,
   formatDuration,
+  INITIAL_SEARCH_LANES,
+  mergeSearchPages,
   needsAttention,
   ordinaryCurrent,
+  runSearchLanes,
+  searchFeedback,
+  updateSearchLanes,
   WATCH_MODE_STORAGE_KEY,
   WatchedArea,
   WatchedBrowser,
