@@ -25,6 +25,7 @@ import { createWatchMode, WATCH_MODE_STORAGE_KEY, type WatchMode } from './watch
 import { canWatch, createWatched, STORAGE_KEY, type Watched } from './watched'
 import { WatchedArea, WatchedReturnTarget } from './watched-area'
 import { createWatchedSummary } from './watched-summary'
+import type { WatchedBrowserProps } from './upstream/WorkspaceBrowser'
 
 const BUNDLE = '@miorin/dsh-watched-sessions'
 const BROWSER_SLOT = 'sidebar.workspaces'
@@ -41,6 +42,18 @@ const NATIVE_HOOKS = [
 ] as const satisfies readonly (keyof WorkspaceBrowserInjected['hooks'])[]
 
 type ViewStore = ReturnType<typeof createWorkspaceViewStore>
+
+/** Optional client capability provided by the title history plugin. */
+interface SessionTitleHistorySearch {
+  search(query: string, signal: AbortSignal, archive?: 'all' | 'archived' | 'unarchived'): ReturnType<Context['sessions']['search']>
+}
+
+const SEARCH_ARCHIVE_MODES = { default: 'unarchived', show: 'all', only: 'archived' } as const
+
+function isTitleHistorySearch(value: unknown): value is SessionTitleHistorySearch {
+  return typeof value === 'object' && value !== null
+    && 'search' in value && typeof value.search === 'function'
+}
 
 /** This is the stock WorkspaceBrowser registration contract in the pinned runtime. */
 function workspaceBinding(entry: StoredEntry | undefined): { store: ViewStore; injected: WorkspaceBrowserInjected } | undefined {
@@ -100,11 +113,19 @@ function mountBrowser(
     }
     native = winner
     const ordinaryListScope = createOrdinaryListScope()
+    const searchSessions: WatchedBrowserProps['searchSessions'] = async (query, signal, archivedFilter) => {
+      // Resolve on each search so the optional provider can activate or unload independently.
+      const candidate: unknown = ctx.get('sessionTitleHistorySearch')
+      if (!isTitleHistorySearch(candidate)) return binding.injected.searchSessions(query, signal)
+      const result = await candidate.search(query, signal, SEARCH_ARCHIVE_MODES[archivedFilter])
+      if (!result.ok) throw new Error(result.error.message)
+      return result.value
+    }
     const unmount = ctx.slots.register({
       name: BROWSER_SLOT, priority: (winner.options.priority ?? 0) - 1,
       store: binding.store, locale: 'workspace',
       inject: () => ({
-        ...binding.injected, watched, labelWatched, runRowAction, runtime, ordinaryListScope,
+        ...binding.injected, watched, labelWatched, runRowAction, runtime, ordinaryListScope, searchSessions,
         hooks: { ...binding.injected.hooks, watched, watchedDrafts: drafts, watchMode },
       }),
     }, WatchedBrowser)

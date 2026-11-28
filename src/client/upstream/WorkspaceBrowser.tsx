@@ -56,7 +56,8 @@ import watchedCss from '../watched.module.css'
 // @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5, src/client/stores.ts: FLAT_SESSION_ORDER_KEY.
 const FLAT_SESSION_ORDER_KEY = '__flat_session_order__'
 
-export type WatchedBrowserProps = WorkspaceBrowserProps & {
+export type WatchedBrowserProps = Omit<WorkspaceBrowserProps, 'searchSessions'> & {
+  searchSessions: (query: string, signal: AbortSignal, archivedFilter: ArchivedFilter) => ReturnType<WorkspaceBrowserProps['searchSessions']>
   watched: Watched
   ordinaryListScope: OrdinaryListScopeSource
   useWatched: import('@deepseek-ai/dsh-client-ui-slots').SnapshotSelectorHook<ReturnType<Watched['getSnapshot']>>
@@ -821,6 +822,7 @@ function FlatList({
 
 interface RemoteSearchState {
   query: string
+  archivedFilter: ArchivedFilter
   status: 'idle' | 'loading' | 'ready' | 'error'
   items: readonly SessionSearchResultItem[]
   hasMore: boolean
@@ -855,9 +857,9 @@ function SearchResults({
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const list = useSessions(s => s)
   const statuses = useSessionStatus(s => s)
-  const currentRemote = remote.query === query
+  const currentRemote = remote.query === query && remote.archivedFilter === archivedFilter
     ? remote
-    : { query, status: 'loading' as const, items: [], hasMore: false }
+    : { query, archivedFilter, status: 'loading' as const, items: [], hasMore: false }
   const results = useMemo(
     () => deriveSearchResults(
       list,
@@ -1160,6 +1162,7 @@ export function WorkspaceBrowser({
   const returnTargetHandlers = returnDropHandlers(watchDrag)
   const [remoteSearch, setRemoteSearch] = useState<RemoteSearchState>({
     query: '',
+    archivedFilter,
     status: 'idle',
     items: [],
     hasMore: false,
@@ -1264,40 +1267,26 @@ export function WorkspaceBrowser({
 
   useEffect(() => {
     if (normalizedQuery === '') {
-      setRemoteSearch({ query: '', status: 'idle', items: [], hasMore: false })
+      setRemoteSearch({ query: '', archivedFilter, status: 'idle', items: [], hasMore: false })
       return
     }
     const controller = new AbortController()
-    setRemoteSearch({
-      query: normalizedQuery,
-      status: 'loading',
-      items: [],
-      hasMore: false,
-    })
+    const key = { query: normalizedQuery, archivedFilter }
+    setRemoteSearch({ ...key, status: 'loading', items: [], hasMore: false })
     const timer = window.setTimeout(() => {
-      searchSessions(normalizedQuery, controller.signal).then((result) => {
+      searchSessions(normalizedQuery, controller.signal, archivedFilter).then((result) => {
         if (controller.signal.aborted) return
-        setRemoteSearch({
-          query: normalizedQuery,
-          status: 'ready',
-          items: result.items,
-          hasMore: result.hasMore,
-        })
+        setRemoteSearch({ ...key, status: 'ready', items: result.items, hasMore: result.hasMore })
       }).catch(() => {
         if (controller.signal.aborted) return
-        setRemoteSearch({
-          query: normalizedQuery,
-          status: 'error',
-          items: [],
-          hasMore: false,
-        })
+        setRemoteSearch({ ...key, status: 'error', items: [], hasMore: false })
       })
     }, SEARCH_DEBOUNCE_MS)
     return () => {
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [normalizedQuery, searchSessions])
+  }, [archivedFilter, normalizedQuery, searchSessions])
 
   // The search results' restore button; the row actions own the rest of the
   // Session verbs as slot entries.

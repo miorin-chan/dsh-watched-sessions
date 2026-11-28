@@ -64,7 +64,7 @@ function observable(snapshot) {
   }
 }
 
-function fixture({ compatible = true, startEmpty = false } = {}) {
+function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {} } = {}) {
   const nativeStore = { spec: { persist: 'dsh.workspace.view.v5' }, create() {} }
   const hooks = Object.fromEntries(
     ['workspaceActionRequest', 'contextMenuTarget', 'directoryFlow', 'hostInfo', 'workspaceShortcuts', 'shortcuts']
@@ -81,7 +81,7 @@ function fixture({ compatible = true, startEmpty = false } = {}) {
     component: () => {}, locale: 'workspace', options: { name: 'sidebar.workspaces', priority: 0 },
     children: { 'sidebar.workspaces.directoryFlow': { kind: 'single' } },
     store: nativeStore,
-    inject: () => ({ ...originalFunctions, hooks, searchResultLimit: compatible ? 20 : undefined }),
+    inject: () => ({ ...originalFunctions, searchSessions: nativeSearch, hooks, searchResultLimit: compatible ? 20 : undefined }),
   }
   const effects = []
   const injections = []
@@ -91,6 +91,7 @@ function fixture({ compatible = true, startEmpty = false } = {}) {
   const entries = startEmpty ? [] : [native]
   const labels = new Set()
   const workspace = observable({ archivedSessionIds: [] })
+  const services = new Map<string, unknown>()
   function changed(slotName = 'sidebar.workspaces') {
     for (const listener of slotListeners.get(slotName) ?? []) listener()
   }
@@ -100,6 +101,7 @@ function fixture({ compatible = true, startEmpty = false } = {}) {
   const bySlot = (slotName = 'sidebar.workspaces') => entries.filter(entry => (entry.options?.name ?? entry.name) === slotName)
   const ctx = {
     inject(names, apply) { injections.push({ names, apply }) },
+    get: (name: string) => services.get(name),
     on(eventName: string, listener: () => void) {
       let group = eventListeners.get(eventName)
       if (!group) {
@@ -162,7 +164,7 @@ function fixture({ compatible = true, startEmpty = false } = {}) {
     },
   }
   return {
-    ctx, native, entries, bySlot, menu, labels, workspace, slotListeners, eventListeners, changed, emit, injections,
+    ctx, native, entries, bySlot, menu, labels, workspace, slotListeners, eventListeners, changed, emit, injections, services,
     stop() { for (const dispose of effects.reverse()) dispose() },
   }
 }
@@ -305,6 +307,70 @@ test('waits for the native browser and shares its view store and menu actions', 
   }
   assert.deepEqual(f.entries, [f.native])
   assert.equal(f.menu.size + f.labels.size + f.slotListeners.size + f.eventListeners.size + f.workspace.listeners.size + listeners.size, 0)
+})
+
+test('routes sidebar search to the optional service or the injected native callback', async () => {
+  const nativeResult = { items: [{ sessionId: 'alpha', snippet: 'Body match' }], hasMore: false }
+  const mergedResult = { items: [...nativeResult.items, { sessionId: 'beta', snippet: 'Old title: Earlier name' }], hasMore: true }
+  const nativeCalls = []
+  const providerCalls = []
+  const f = fixture({ nativeSearch: async (...args) => { nativeCalls.push(args); return nativeResult } })
+  plugin.apply(f.ctx)
+  try {
+    const replacement = f.ctx.slots.entriesOfSlot()[0]
+    const { searchSessions } = replacement.inject()
+    const { signal } = new AbortController()
+    const key = 'sessionTitleHistorySearch'
+    assert.equal(await searchSessions('Earlier name', signal, 'default'), nativeResult)
+    f.services.set(key, {
+      value: mergedResult,
+      async search(...args) {
+        providerCalls.push(args)
+        return { ok: true, value: this.value }
+      },
+    })
+    assert.equal(replacement.inject().searchSessions, searchSessions)
+    for (const filter of ['default', 'show', 'only']) {
+      assert.equal(await searchSessions('Earlier name', signal, filter), mergedResult)
+    }
+    assert.deepEqual(providerCalls, [
+      ['Earlier name', signal, 'unarchived'], ['Earlier name', signal, 'all'], ['Earlier name', signal, 'archived'],
+    ])
+    assert.deepEqual(nativeCalls, [['Earlier name', signal]])
+
+    f.services.set(key, { search: true })
+    assert.equal(await searchSessions('Malformed provider', signal, 'show'), nativeResult)
+    f.services.delete(key)
+    assert.equal(await searchSessions('Removed provider', signal, 'only'), nativeResult)
+    assert.deepEqual(nativeCalls, [['Earlier name', signal], ['Malformed provider', signal], ['Removed provider', signal]])
+  } finally {
+    f.stop()
+  }
+})
+
+test('preserves provider errors and cancellation for the existing sidebar search UI', async () => {
+  const nativeError = new Error('native error')
+  let nativeCalls = 0
+  const f = fixture({ nativeSearch: async () => { nativeCalls++; throw nativeError } })
+  plugin.apply(f.ctx)
+  try {
+    const { searchSessions } = f.ctx.slots.entriesOfSlot()[0].inject()
+    const controller = new AbortController()
+    await assert.rejects(searchSessions('query', controller.signal, 'default'), error => error === nativeError)
+    f.services.set('sessionTitleHistorySearch', {
+      async search(query, signal) {
+        if (query === 'fail') return { ok: false, error: { message: 'remote search failed' } }
+        signal.throwIfAborted()
+      },
+    })
+    await assert.rejects(searchSessions('fail', controller.signal, 'default'), { message: 'remote search failed' })
+    const abort = new DOMException('Search superseded', 'AbortError')
+    controller.abort(abort)
+    await assert.rejects(searchSessions('cancel', controller.signal, 'only'), error => error === abort)
+    assert.equal(nativeCalls, 1)
+  } finally {
+    f.stop()
+  }
 })
 
 test('keeps the native view active when its binding is incompatible', () => {
