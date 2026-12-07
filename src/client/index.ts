@@ -13,7 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsLocale, PropsRuntime, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceBrowserInjected } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { createWorkspaceViewStore } from '@deepseek-ai/dsh-client-ui-workspace/src/client/stores.ts'
-import { deriveSearchResults } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
+import { deriveSearchResults, sessionSearchIndex } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
 import { createElement } from 'react'
 import { needsAttention } from './attention'
 import { WatchedBrowser, type RunRowAction } from './browser'
@@ -41,7 +41,7 @@ const NATIVE_ACTIONS = [
   'requestSearch', 'requestAddWorkspace', 'closeAddWorkspace', 'setDirectoryBusy',
 ] as const satisfies readonly (keyof WorkspaceBrowserInjected)[]
 const NATIVE_HOOKS = [
-  'workspaceActionRequest', 'contextMenuTarget', 'directoryFlow', 'hostInfo', 'workspaceShortcuts', 'shortcuts',
+  'workspaceActionRequest', 'contextMenuOpener', 'directoryFlow', 'hostInfo', 'workspaceShortcuts', 'shortcuts',
 ] as const satisfies readonly (keyof WorkspaceBrowserInjected['hooks'])[]
 
 type ViewStore = ReturnType<typeof createWorkspaceViewStore>
@@ -197,6 +197,7 @@ export const __test = {
   createWatchMode,
   createWatched,
   deriveSearchResults,
+  sessionSearchIndex,
   excludeWatchedGroups,
   formatDuration,
   inertAttributeValue,

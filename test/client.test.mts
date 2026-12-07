@@ -25,7 +25,9 @@ globalThis.window = {
 await import('../client.js')
 assert.equal(registration.id, '@miorin/dsh-watched-sessions')
 const require = createRequire(import.meta.url)
-const plugin = registration.factory((name: string) => name === '@deepseek-ai/dsh-client-ui-primitives' ? {} : require(name))
+const isPrimitives = (name: string) =>
+  name === '@deepseek-ai/dsh-client-ui-primitives' || name === '@deepseek-ai/dsh-client-ui-primitives/client'
+const plugin = registration.factory((name: string) => isPrimitives(name) ? {} : require(name))
 const {
   buildWatchModeCss,
   canWatch,
@@ -34,6 +36,7 @@ const {
   createWatchMode,
   createWatched,
   deriveSearchResults,
+  sessionSearchIndex,
   excludeWatchedGroups,
   formatDuration,
   INITIAL_SEARCH_LANES,
@@ -73,7 +76,7 @@ function observable(snapshot) {
 function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {} } = {}) {
   const nativeStore = { spec: { persist: 'dsh.workspace.view.v5' }, create() {} }
   const hooks = Object.fromEntries(
-    ['workspaceActionRequest', 'contextMenuTarget', 'directoryFlow', 'hostInfo', 'workspaceShortcuts', 'shortcuts']
+    ['workspaceActionRequest', 'contextMenuOpener', 'directoryFlow', 'hostInfo', 'workspaceShortcuts', 'shortcuts']
       .map(name => [name, observable(null)]),
   )
   const originalFunctions = Object.fromEntries(
@@ -349,7 +352,8 @@ function sidebarRows(lanes, filter = 'default', limit = 20) {
     },
     projectionsBySession: {},
   }
-  const rows = deriveSearchResults(list, [], 'needle', ['gamma'], filter, new Map(), mergeSearchPages(lanes), limit)
+  const index = sessionSearchIndex(list, [], ['gamma'], filter)
+  const rows = deriveSearchResults(list, [], 'needle', ['gamma'], filter, new Map(), mergeSearchPages(lanes), limit, index)
   return { ...rows, items: rows.items.map(({ id, snippet }) => [id, snippet]) }
 }
 
@@ -683,7 +687,7 @@ test('renders the watched section header aligned with sidebar section headers', 
   }
   const areaPlugin = registration.factory((name: string) => {
     if (name === 'react') return react
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') {
+    if (isPrimitives(name)) {
       return { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub }
     }
     return require(name)
@@ -747,7 +751,7 @@ test('renders the watched section header aligned with sidebar section headers', 
   assert.equal(collapsedButton?.props?.['data-view'], 'collapsed')
   assert.equal(collapsedButton?.props?.['aria-expanded'], false)
   assert.equal(collapsedButton?.props?.['aria-label'], 'attention')
-  assert.equal(paneOf(collapsedTree)?.props?.inert, '')
+  assert.equal(paneOf(collapsedTree)?.props?.inert, true)
   assert.equal(paneOf(collapsedTree)?.props?.['data-open'], undefined)
 
   const attentionTree = renderArea('attention', () => {})
@@ -1039,7 +1043,7 @@ test('switches icons, titles, detail-page setting, and overlay CSS in watch mode
   }
   const uiPlugin = registration.factory((name: string) => {
     if (name === 'react') return react
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') {
+    if (isPrimitives(name)) {
       return { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub, Switch: SwitchStub }
     }
     return require(name)
@@ -1123,7 +1127,7 @@ test('exposes watch mode settings on own bundle config and scopes runtime slots 
   }
   const uiPlugin = registration.factory((name: string) => {
     if (name === 'react') return react
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') {
+    if (isPrimitives(name)) {
       return {
         HoverCardGroup: ({ children }: { children?: unknown }) => children,
         IconClockOutlineMedium: () => ({ type: 'svg' }),
