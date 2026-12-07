@@ -1,4 +1,4 @@
-import { useId, type ComponentProps, type DragEvent, type ReactNode } from 'react'
+import { useId, version as reactVersion, type ComponentProps, type DragEvent, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import clsx from 'clsx'
 import { HoverCardGroup, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -23,10 +23,17 @@ const WATCH_NEXT_LABEL = {
   attention: 'watchExpand',
 } as const satisfies Record<WatchedView, WatchedLabel>
 
+/** React 18 drops boolean `inert={true}`; React 19 treats `inert=""` as `false`. */
+export function inertAttributeValue(version: string | undefined): true {
+  return (typeof version === 'string' && version.startsWith('18.') ? '' : true) as unknown as true
+}
+
+const INERT_ON = inertAttributeValue(reactVersion)
+
 /** Collapsed folds stay mounted so their height can animate; `inert` keeps their rows out of focus and hit tests. */
 function Fold({ id, open, children, className }: { id?: string; open: boolean; children: ReactNode; className?: string }) {
   return (
-    <div id={id} className={clsx(css.fold, className)} data-open={open ? '' : undefined} {...(open ? {} : { inert: '' })}>
+    <div id={id} className={clsx(css.fold, className)} data-open={open ? '' : undefined} {...(open ? {} : { inert: INERT_ON })}>
       <div className={css.foldInner}>{children}</div>
     </div>
   )

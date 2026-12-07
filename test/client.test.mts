@@ -1309,3 +1309,9 @@ test('publishes deduplicated ordinary list scope, resets on teardown, and clears
   assert.equal(needsAttention('watched-pin', attentionCtx), true)
   assert.equal(needsAttention('watched-pin', { ...attentionCtx, pinned: new Set(), current: 'watched-pin' }), true)
 })
+
+test('inertAttributeValue selects empty string on React 18 and boolean true on React 19', () => {
+  assert.equal(plugin.__test.inertAttributeValue('18.3.1'), '')
+  assert.equal(plugin.__test.inertAttributeValue('19.3.1'), true)
+  assert.equal(plugin.__test.inertAttributeValue(undefined), true)
+})
