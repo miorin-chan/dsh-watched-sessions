@@ -13,7 +13,7 @@
 }
 
 .areaOpen {
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 /* Grid rows animate between zero and natural height without measuring rows in script. */
@@ -170,13 +170,18 @@
   overscroll-behavior: contain;
 }
 
-/* WorkspaceBrowser.module.css .sessionOverflowButton (DSH ui-workspace 0.2.2-rc.5). */
+/* Align with the 34px session content rail and the quiet empty-note tone of
+   dsh-session-list-toggle and dsh-preview-file-navigation. */
 .note {
+  box-sizing: border-box;
   height: 28px;
-  padding-left: calc(var(--dsh-sidebar-row-padding) + 16px + var(--dsh-sidebar-label-gap));
-  color: var(--dsw-alias-label-tertiary);
+  padding-inline: calc(var(--dsh-sidebar-row-padding) + 16px + var(--dsh-sidebar-label-gap)) var(--dsh-sidebar-row-padding);
+  color: var(--dsw-alias-label-caption);
   font-size: 12px;
   line-height: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Drop rows share the session row's inset, height and leading slot so their labels align with titles. */

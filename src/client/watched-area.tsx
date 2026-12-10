@@ -161,7 +161,7 @@ export function WatchedArea({ rows, view, attention, onCycleView, drag, label, c
             </HoverCardGroup>
           </div>
           <Fold open={quiet && !adding}>
-            <div className={css.note}>{label(watchMode ? 'watchEmpty' : 'empty')}</div>
+            <div className={css.note} role={quiet && !adding ? 'status' : undefined}>{label(watchMode ? 'watchEmpty' : 'empty')}</div>
           </Fold>
         </Fold>
       </Fold>

@@ -700,12 +700,12 @@ test('renders the watched section header aligned with sidebar section headers', 
     hoverList: () => false, leaveList: () => {}, dropList: () => false,
   }
   const shouldExpand = (type: unknown) => type === TooltipStub || (typeof type === 'function' && type.name === 'Fold')
-  const renderArea = (view: 'all' | 'collapsed' | 'attention', onCycleView: () => void) => {
+  const renderArea = (view: 'all' | 'collapsed' | 'attention', onCycleView: () => void, attention = new Set(['alpha'])) => {
     nextId = 0
     return expandNode(Area({
       rows: [{ id: 'alpha', title: 'Alpha' }, { id: 'beta', title: 'Beta' }],
       view,
-      attention: new Set(['alpha']),
+      attention,
       onCycleView,
       drag,
       label: (key: string) => key,
@@ -761,12 +761,20 @@ test('renders the watched section header aligned with sidebar section headers', 
   assert.equal(attentionButton?.props?.['aria-label'], 'expand')
   assert.equal(paneOf(attentionTree)?.props?.inert, undefined)
   assert.equal(paneOf(attentionTree)?.props?.['data-open'], '')
+  const activeNote = findElement(attentionTree, element => element.type === 'div' && element.props?.children === 'empty')
+  assert.equal(activeNote?.props?.role, undefined)
+
+  const quietAttentionTree = renderArea('attention', () => {}, new Set())
+  const quietNote = findElement(quietAttentionTree, element => element.type === 'div' && element.props?.children === 'empty')
+  assert.equal(quietNote?.props?.role, 'status')
 
   const bundle = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const match = bundle.match(/const __WATCHED_STYLES__ = ("[^\n]+");/)
   assert.ok(match)
   const styles = JSON.parse(match[1]) as string
   assert.match(styles, /\.watched_area\s*\{[^}]*min-inline-size:\s*0/)
+  assert.match(styles, /\.watched_areaOpen\s*\{[^}]*margin-bottom:\s*6px/)
+  assert.match(styles, /\.watched_note\s*\{[^}]*height:\s*28px[^}]*color:\s*var\(--dsw-alias-label-caption\)/s)
   assert.match(styles, /\.watched_fold\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
   assert.match(styles, /\.watched_foldInner\s*\{[^}]*min-inline-size:\s*0/)
   assert.match(styles, /\.watched_rows\s*\{[^}]*overflow-x:\s*hidden/)
