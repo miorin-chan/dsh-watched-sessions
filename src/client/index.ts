@@ -27,7 +27,7 @@ import {
 import { buildWatchModeCss, WatchModeOverlay, WatchModeSettings } from './watch-mode-settings'
 import { createWatchMode, WATCH_MODE_STORAGE_KEY, type WatchMode } from './watch-mode'
 import { canWatch, createWatched, STORAGE_KEY, type Watched } from './watched'
-import { inertAttributeValue, WatchedArea, WatchedReturnTarget } from './watched-area'
+import { WatchedArea, WatchedReturnTarget } from './watched-area'
 import { createWatchedSummary } from './watched-summary'
 
 const BUNDLE = '@miorin/dsh-watched-sessions'
@@ -200,7 +200,6 @@ export const __test = {
   sessionSearchIndex,
   excludeWatchedGroups,
   formatDuration,
-  inertAttributeValue,
   INITIAL_SEARCH_LANES,
   mergeSearchPages,
   needsAttention,
