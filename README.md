@@ -10,6 +10,8 @@ Click the **Watched** heading to cycle **All → Collapsed → Needs attention**
 on the plugin detail page switches the icons to watches, renames the heading to **Watches**,
 and shows live running duration.
 
+With **Three sidebar list modes** enabled, **In one list** shows workspace names on session rows below **Watched**.
+
 Requires DeepSeek Harness `0.2.2-rc.5` on Desktop or Web.
 Enable **Watched sessions** in **List Modular Improvement Plan**, or run `pnpm install` in this directory
 and select it in **Plugins → Add plugin**.

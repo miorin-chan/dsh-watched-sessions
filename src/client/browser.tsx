@@ -13,6 +13,14 @@ import watchedCss from './watched.module.css'
 
 declare const __WATCHED_STYLES__: string
 
+// Optional renderer supplied by dsh-session-list-toggle. An absent factory renders nothing.
+const WORKSPACE_LABEL = 'dsh-session-list-toggle.flat-workspace'
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface SlotFactoryMap {
+    [WORKSPACE_LABEL]: { scope: 'root'; props: { sessionId: SessionId; surface: 'trailing' | 'hover' }; locale: 'workspace' }
+  }
+}
+
 type RowTarget = Extract<ContextMenuTarget, { kind: 'session' }>
 export type RunRowAction = (target: RowTarget, iconKey: string) => void
 
@@ -85,22 +93,27 @@ export function WatchedBrowser(props: BrowserProps) {
   const { runtime, ...browserProps } = props
   const { runRowAction, t, labelWatched, useSessionAccess, useSessionStatus, useSessions, useWorkspaces, useWatchedDrafts, useWatchMode } = browserProps
   const watchModeEnabled = useWatchMode(enabled => enabled)
+  const { useStore, renderFactorySlot } = browserProps
+  const flat = useStore(view => view.groupBy === 'flat')
   const renderRowParts: WatchedBrowserProps['renderSlot'] = useCallback((name, owner) => {
     if (!('sessionId' in owner) || typeof owner.sessionId !== 'string') return null
     const sessionId = owner.sessionId as SessionId
     if (name === 'sidebar.session.row.leading') {
       return <DraftMark sessionId={sessionId} useWatchedDrafts={useWatchedDrafts} labelWatched={labelWatched} />
     }
+    if (flat && (name === 'sidebar.session.row.trailing' || name === 'sidebar.session.row.hover')) {
+      return renderFactorySlot(WORKSPACE_LABEL, { sessionId, surface: name === 'sidebar.session.row.trailing' ? 'trailing' : 'hover' })
+    }
     if (name !== 'sidebar.workspaces.session.row.action'
       || !('displayTitle' in owner) || typeof owner.displayTitle !== 'string') return null
     return <SessionActions sessionId={sessionId} displayTitle={owner.displayTitle}
       useWorkspaces={useWorkspaces} useSessionAccess={useSessionAccess} t={t} runRowAction={runRowAction} />
-  }, [labelWatched, runRowAction, t, useSessionAccess, useWatchedDrafts, useWorkspaces])
+  }, [flat, labelWatched, renderFactorySlot, runRowAction, t, useSessionAccess, useWatchedDrafts, useWorkspaces])
   const renderWatchedRowParts: WatchedBrowserProps['renderSlot'] = useCallback((name, owner) => {
-    if (!watchModeEnabled || (name !== 'sidebar.session.row.trailing' && name !== 'sidebar.session.row.hover')) {
+    if (name !== 'sidebar.session.row.trailing' && name !== 'sidebar.session.row.hover') {
       return renderRowParts(name, owner)
     }
-    if (!('sessionId' in owner) || typeof owner.sessionId !== 'string') return null
+    if (!watchModeEnabled || !('sessionId' in owner) || typeof owner.sessionId !== 'string') return null
     const RuntimeMark = name === 'sidebar.session.row.trailing' ? SessionRuntimeBadge : SessionHoverRuntime
     return <RuntimeMark sessionId={owner.sessionId as SessionId} runtime={runtime}
       useSessions={useSessions} useSessionStatus={useSessionStatus} labelWatched={labelWatched} />

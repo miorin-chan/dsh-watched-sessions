@@ -1174,6 +1174,8 @@ test('exposes watch mode settings on own bundle config and scopes runtime slots 
     const useWatchedDrafts = (select: (ids: ReadonlySet<string>) => boolean) => select(draftIds)
     const browserTree = uiPlugin.__test.WatchedBrowser({
       useWatchedDrafts,
+      useStore: select => select({ groupBy: 'workspace' }),
+      renderFactorySlot: () => assert.fail('grouped rows do not need a workspace label'),
       runRowAction: () => {},
       runtime,
       t: (k: string) => k,
@@ -1211,10 +1213,12 @@ test('exposes watch mode settings on own bundle config and scopes runtime slots 
     assert.equal(trailing?.props?.sessionId, 'alpha')
     assert.equal(hover?.props?.sessionId, 'alpha')
 
-    // Disabling watch mode turns off watched row runtime slots too.
+    // In a flat list, only ordinary rows request the list plugin's workspace label.
     watchModeEnabled = false
     const browserOff = uiPlugin.__test.WatchedBrowser({
       useWatchedDrafts,
+      useStore: select => select({ groupBy: 'flat' }),
+      renderFactorySlot: (name, props) => ({ name, ...props }),
       runRowAction: () => {},
       runtime,
       t: (k: string) => k,
@@ -1226,6 +1230,11 @@ test('exposes watch mode settings on own bundle config and scopes runtime slots 
       useWatchMode: (sel: (v: boolean) => boolean) => sel(watchModeEnabled),
     })
     const offEl = findElement(browserOff, element => element.props?.renderWatchedSlot !== undefined)
+    for (const surface of ['trailing', 'hover']) {
+      assert.deepEqual(offEl.props.renderSlot(`sidebar.session.row.${surface}`, { sessionId: 'beta' }), {
+        name: 'dsh-session-list-toggle.flat-workspace', sessionId: 'beta', surface,
+      })
+    }
     const offWatchedSlot = offEl?.props?.renderWatchedSlot as (name: string, owner: Record<string, unknown>) => ElementNode | null
     assert.ok(offWatchedSlot('sidebar.session.row.leading', { sessionId: 'alpha' }))
     assert.equal(offWatchedSlot('sidebar.session.row.trailing', { sessionId: 'alpha' }), null)
