@@ -37,7 +37,8 @@
 会话操作通过 `contextMenus` 执行。
 浏览区适配器用 `sessionDraftIndicators` 在普通列表和常驻列表的行首显示铅笔。
 复用的会话行仍优先显示原生状态，空白行和归档行不显示铅笔。
-普通单列表通过 `dsh-session-list-toggle.flat-workspace` 组件工厂传入会话 ID 和展示位置，复用行尾工作区名称和悬停全名。
+普通单列表通过 `dsh-session-list-toggle.flat-workspace` 组件工厂传入会话 ID 和展示位置，
+复用标题下方的工作区名称和悬停全名。
 列表插件停用时工厂位置留空。常驻分区的行尾与悬停卡片继续独立处理计时。
 其他原生行插槽贡献仍由原生浏览区渲染，停用本插件即可恢复。
 
