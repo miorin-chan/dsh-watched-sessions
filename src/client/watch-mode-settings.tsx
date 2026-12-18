@@ -95,7 +95,7 @@ export function WatchedSettings({ view, defaultView, watchMode, t }: {
           <SegmentedControl<WatchedView>
             id={id}
             className={DEFAULT_VIEW_CONTROL}
-            label={defaultViewLabel}
+            label={`${t('settingsSection')} · ${defaultViewLabel}`}
             value={selected}
             options={[
               { value: 'all', label: t('viewAll') },

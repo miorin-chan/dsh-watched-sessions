@@ -1238,14 +1238,14 @@ test('the shared detail panel saves only the next view and reports failed writes
   const settings = render()
   assert.equal(settings.props?.['data-dsh-watched-sessions-settings'], '')
   assert.equal(control(settings).id, ':watched-settings:')
-  assert.equal(control(settings).label, '默认视图')
+  assert.equal(control(settings).label, '常驻会话 · 默认视图')
   assert.equal(control(settings).value, 'collapsed')
   assert.deepEqual(control(settings).options, [
     { value: 'all', label: '全部' }, { value: 'collapsed', label: '收起' }, { value: 'attention', label: '需关注' },
   ])
   assert.ok(findElement(settings, element => element.props?.children === '下次打开或刷新页面时生效。'))
   const english = render('en')
-  assert.equal(control(english).label, 'Default view')
+  assert.equal(control(english).label, 'Watched sessions · Default view')
   assert.deepEqual(control(english).options.map(option => option.label), ['All', 'Collapsed', 'Needs attention'])
   assert.ok(findElement(english, element => element.props?.children === 'Takes effect the next time you open or reload the page.'))
   const settingsStyle = findElement(settings, element => element.type === 'style')
