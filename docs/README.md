@@ -37,10 +37,14 @@
 会话操作通过 `contextMenus` 执行。
 浏览区适配器用 `sessionDraftIndicators` 在普通列表和常驻列表的行首显示铅笔。
 复用的会话行仍优先显示原生状态，空白行和归档行不显示铅笔。
-普通单列表通过 `dsh-session-list-toggle.flat-workspace` 组件工厂传入会话 ID 和展示位置，
-复用标题下方的工作区名称和悬停全名。
-列表插件停用时工厂位置留空。常驻分区的行尾与悬停卡片继续独立处理计时。
 其他原生行插槽贡献仍由原生浏览区渲染，停用本插件即可恢复。
+
+[会话工作区副标题](../../dsh-session-workspace-label/README.zh.md)提供可选组件工厂
+`dsh-session-workspace-label.flat-workspace`。
+普通单列表调用该工厂时传入 `sessionId` 和 `surface`。
+`trailing` 在标题下方显示工作区名，`hover` 在悬停卡片中显示全名。
+停用副标题后，普通会话恢复单行。两处显示均独立于「左侧栏列表三态切换」。
+分组视图和常驻分区不调用该工厂，常驻分区的行尾和悬停卡片继续独立处理计时。
 
 ## 「你在被做成表」彩蛋模式
 
@@ -48,7 +52,7 @@
 并经由 `shell.overlay` 生效（聚合包自动提取成员的 `plugins.bundle.config` 注册）：
 
 - 客户端通过样式规则将插件卡片、详情页和拖放提示中的眼睛图标替换为手表，并把分区标题、提示和菜单文案切为「表会话」。
-- 浏览区仅为表会话分区（`WatchedArea`）挂载 `sidebar.session.row.trailing` 与 `sidebar.session.row.hover` 插槽，
+- 仅表会话分区（`WatchedArea`）显示累计时长，使用 `sidebar.session.row.trailing` 与 `sidebar.session.row.hover`。
   普通列表（`SessionTree`、`FlatList`）保持原生相对时间且不触发请求。
 - 运行时客户端按会话并发隔离发起 `GET /api/watched-sessions/runtime` 鉴权请求（兼容页内 `__DSH_TRANSPORT__.fetch`），
   在超时或瞬时失败时按退避策略重试，并在 `connection/reset` 时自动重置并重新拉取。

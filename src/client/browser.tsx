@@ -13,8 +13,8 @@ import watchedCss from './watched.module.css'
 
 declare const __WATCHED_STYLES__: string
 
-// Optional renderer supplied by dsh-session-list-toggle. An absent factory renders nothing.
-const WORKSPACE_LABEL = 'dsh-session-list-toggle.flat-workspace'
+// Without Session workspace subtitle, the factory renders nothing and rows stay on one line.
+const WORKSPACE_LABEL = 'dsh-session-workspace-label.flat-workspace'
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
     [WORKSPACE_LABEL]: { scope: 'root'; props: { sessionId: SessionId; surface: 'trailing' | 'hover' }; locale: 'workspace' }

@@ -1125,7 +1125,7 @@ test('switches icons, titles, detail-page setting, and overlay CSS in watch mode
   assert.match(builtCss, /img\[src="a"\],\s*img\[src="b"\]/)
 })
 
-test('exposes watch mode settings on own bundle config and scopes runtime slots to watched rows', () => {
+test('exposes watch mode settings on own bundle config and scopes runtime slots to watched rows', async t => {
   const SwitchStub = (props: Record<string, unknown>) => ({ type: 'switch-stub', props })
   const react = {
     ...require('react'),
@@ -1171,13 +1171,10 @@ test('exposes watch mode settings on own bundle config and scopes runtime slots 
 
   const runtime = uiPlugin.__test.createRuntimeClient()
   try {
-    let watchModeEnabled = true
     const draftIds = new Set(['alpha'])
     const useWatchedDrafts = (select: (ids: ReadonlySet<string>) => boolean) => select(draftIds)
-    const browserTree = uiPlugin.__test.WatchedBrowser({
+    const browserProps = {
       useWatchedDrafts,
-      useStore: select => select({ groupBy: 'workspace' }),
-      renderFactorySlot: () => assert.fail('grouped rows do not need a workspace label'),
       runRowAction: () => {},
       runtime,
       t: (k: string) => k,
@@ -1186,12 +1183,25 @@ test('exposes watch mode settings on own bundle config and scopes runtime slots 
       useSessionStatus: () => undefined,
       useSessions: () => undefined,
       useWorkspaces: () => false,
-      useWatchMode: (sel: (v: boolean) => boolean) => sel(watchModeEnabled),
-    })
-    const browserEl = findElement(browserTree, element => element.props?.renderWatchedSlot !== undefined)
-    assert.ok(browserEl?.props)
-    const renderSlot = browserEl.props.renderSlot as (name: string, owner: Record<string, unknown>) => ElementNode | null
-    const renderWatchedSlot = browserEl.props.renderWatchedSlot as (name: string, owner: Record<string, unknown>) => ElementNode | null
+    }
+    function rowSlots(groupBy: 'workspace' | 'workspace-tree' | 'flat', watchMode: boolean, subtitleEnabled = true) {
+      const tree = uiPlugin.__test.WatchedBrowser({
+        ...browserProps,
+        useStore: select => select({ groupBy }),
+        useWatchMode: select => select(watchMode),
+        renderFactorySlot(name, props) {
+          assert.equal(groupBy, 'flat', 'grouped rows must not request a subtitle')
+          assert.equal(name, 'dsh-session-workspace-label.flat-workspace')
+          assert.equal(props.sessionId, 'beta', 'only the ordinary session requests a subtitle')
+          return subtitleEnabled ? props : null
+        },
+      })
+      const browser = findElement(tree, element => element.props?.renderWatchedSlot !== undefined)
+      assert.ok(browser?.props)
+      type RenderRow = (name: string, owner: Record<string, unknown>) => ElementNode | null
+      return browser.props as { renderSlot: RenderRow; renderWatchedSlot: RenderRow }
+    }
+    const { renderSlot, renderWatchedSlot } = rowSlots('workspace', true)
 
     // Both lists show a draft only on the row that owns it. Clearing it removes the marker.
     for (const render of [renderSlot, renderWatchedSlot]) {
@@ -1215,32 +1225,27 @@ test('exposes watch mode settings on own bundle config and scopes runtime slots 
     assert.equal(trailing?.props?.sessionId, 'alpha')
     assert.equal(hover?.props?.sessionId, 'alpha')
 
-    // In a flat list, only ordinary rows request the list plugin's workspace label.
-    watchModeEnabled = false
-    const browserOff = uiPlugin.__test.WatchedBrowser({
-      useWatchedDrafts,
-      useStore: select => select({ groupBy: 'flat' }),
-      renderFactorySlot: (name, props) => ({ name, ...props }),
-      runRowAction: () => {},
-      runtime,
-      t: (k: string) => k,
-      labelWatched: (k: string) => k,
-      useSessionAccess: () => false,
-      useSessionStatus: () => undefined,
-      useSessions: () => undefined,
-      useWorkspaces: () => false,
-      useWatchMode: (sel: (v: boolean) => boolean) => sel(watchModeEnabled),
+    await t.test('only ordinary flat rows request Session workspace subtitle, independently of watch mode', () => {
+      const grouped = rowSlots('workspace-tree', false)
+      const ordinary = { sessionId: 'beta' }
+      const watched = { sessionId: 'alpha' }
+      for (const watchMode of [false, true]) {
+        const flat = rowSlots('flat', watchMode)
+        const absent = rowSlots('flat', watchMode, false)
+        assert.ok(flat.renderWatchedSlot('sidebar.session.row.leading', watched))
+        for (const surface of ['trailing', 'hover']) {
+          const slot = `sidebar.session.row.${surface}`
+          assert.equal(grouped.renderSlot(slot, ordinary), null)
+          assert.deepEqual(flat.renderSlot(slot, ordinary), { ...ordinary, surface })
+          assert.equal(absent.renderSlot(slot, ordinary), null)
+          for (const rows of [flat, absent]) {
+            const mark = rows.renderWatchedSlot(slot, watched)
+            if (watchMode) assert.equal(mark?.props?.runtime, runtime)
+            else assert.equal(mark, null)
+          }
+        }
+      }
     })
-    const offEl = findElement(browserOff, element => element.props?.renderWatchedSlot !== undefined)
-    for (const surface of ['trailing', 'hover']) {
-      assert.deepEqual(offEl.props.renderSlot(`sidebar.session.row.${surface}`, { sessionId: 'beta' }), {
-        name: 'dsh-session-list-toggle.flat-workspace', sessionId: 'beta', surface,
-      })
-    }
-    const offWatchedSlot = offEl?.props?.renderWatchedSlot as (name: string, owner: Record<string, unknown>) => ElementNode | null
-    assert.ok(offWatchedSlot('sidebar.session.row.leading', { sessionId: 'alpha' }))
-    assert.equal(offWatchedSlot('sidebar.session.row.trailing', { sessionId: 'alpha' }), null)
-    assert.equal(offWatchedSlot('sidebar.session.row.hover', { sessionId: 'alpha' }), null)
   } finally {
     runtime.dispose()
   }
