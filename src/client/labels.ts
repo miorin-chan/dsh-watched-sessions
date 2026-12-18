@@ -1,8 +1,9 @@
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { withKnobsLabels } from '@miorin/dsh-plugin-knobs-ui'
 
 export const NS = 'dsh-watched-sessions'
 
-export const LABELS = {
+export const LABELS = withKnobsLabels({
   en: {
     section: 'Watched', watch: 'Watch', unwatch: 'Stop watching',
     drop: 'Drop here to watch', return: 'Release to stop watching',
@@ -12,6 +13,8 @@ export const LABELS = {
     expand: 'Show all watched sessions', empty: 'No watched sessions need attention',
     watchMode: "you're being watched",
     settingsSection: 'Watched sessions',
+    defaultView: 'Default view', defaultViewHint: 'Takes effect the next time you open or reload the page.',
+    viewAll: 'All', viewCollapsed: 'Collapsed', viewAttention: 'Needs attention',
     watchModeHint: 'Switches watched sessions to the Watches theme and shows total session runtime on watched rows.',
     watchSection: 'Watches', watchWatch: 'Add to Watches', watchUnwatch: 'Remove from Watches',
     watchDrop: 'Drop here to add to Watches', watchReturn: 'Release to remove from Watches',
@@ -34,6 +37,8 @@ export const LABELS = {
     expand: '显示全部常驻会话', empty: '没有需关注的常驻会话',
     watchMode: '你在被做成表',
     settingsSection: '常驻会话',
+    defaultView: '默认视图', defaultViewHint: '下次打开或刷新页面时生效。',
+    viewAll: '全部', viewCollapsed: '收起', viewAttention: '需关注',
     watchModeHint: '将常驻会话切换为“表会话”主题，并在常驻会话行显示累计运行时长。',
     watchSection: '表会话', watchWatch: '加入表会话', watchUnwatch: '移出表会话',
     watchDrop: '拖到这里加入表会话', watchReturn: '松手移出表会话',
@@ -56,6 +61,8 @@ export const LABELS = {
     expand: 'ウォッチ中のセッションをすべて表示', empty: '要確認のウォッチ中セッションはありません',
     watchMode: 'ユア・ビーイング・ウォッチト',
     settingsSection: 'ウォッチ中のセッション',
+    defaultView: '既定の表示', defaultViewHint: '次にページを開くか再読み込みしたときに反映されます。',
+    viewAll: 'すべて', viewCollapsed: '折りたたみ', viewAttention: '要確認',
     watchModeHint: 'ウォッチ中のセッションを「時計セッション」テーマに切り替え、行に総実行時間を表示します。',
     watchSection: '時計セッション', watchWatch: '時計に追加', watchUnwatch: '時計から外す',
     watchDrop: 'ここにドロップして時計に追加', watchReturn: '離すと時計から外す',
@@ -78,6 +85,8 @@ export const LABELS = {
     expand: 'Alle beobachteten Sitzungen anzeigen', empty: 'Keine beobachtete Sitzung hat Handlungsbedarf',
     watchMode: 'Du wirst beobachtet',
     settingsSection: 'Beobachtete Sitzungen',
+    defaultView: 'Standardansicht', defaultViewHint: 'Gilt, wenn du die Seite das nächste Mal öffnest oder neu lädst.',
+    viewAll: 'Alle', viewCollapsed: 'Eingeklappt', viewAttention: 'Handlungsbedarf',
     watchModeHint: 'Schaltet beobachtete Sitzungen auf das Uhr-Thema um und zeigt die Gesamtlaufzeit an.',
     watchSection: 'Uhr-Sitzungen', watchWatch: 'Zur Uhr hinzufügen', watchUnwatch: 'Aus der Uhr entfernen',
     watchDrop: 'Hier ablegen für die Uhr', watchReturn: 'Loslassen zum Entfernen aus der Uhr',
@@ -100,6 +109,8 @@ export const LABELS = {
     expand: 'Mostrar todas las sesiones vigiladas', empty: 'Ninguna sesión vigilada requiere atención',
     watchMode: 'Te están vigilando',
     settingsSection: 'Sesiones vigiladas',
+    defaultView: 'Vista predeterminada', defaultViewHint: 'Se aplicará la próxima vez que abras o recargues la página.',
+    viewAll: 'Todas', viewCollapsed: 'Contraída', viewAttention: 'Requieren atención',
     watchModeHint: 'Cambia las sesiones vigiladas al tema reloj y muestra la duración total en cada fila.',
     watchSection: 'Sesiones reloj', watchWatch: 'Añadir a Sesiones reloj', watchUnwatch: 'Quitar de Sesiones reloj',
     watchDrop: 'Suelta aquí para añadir al reloj', watchReturn: 'Suelta para quitar del reloj',
@@ -122,6 +133,8 @@ export const LABELS = {
     expand: 'Afficher toutes les sessions suivies', empty: 'Aucune session suivie ne demande votre attention',
     watchMode: 'On vous surveille',
     settingsSection: 'Sessions suivies',
+    defaultView: 'Vue par défaut', defaultViewHint: 'S’applique à la prochaine ouverture ou actualisation de la page.',
+    viewAll: 'Toutes', viewCollapsed: 'Repliée', viewAttention: 'À suivre',
     watchModeHint: 'Bascule les sessions suivies sur le thème montre et affiche la durée totale par ligne.',
     watchSection: 'Sessions montre', watchWatch: 'Ajouter aux sessions montre', watchUnwatch: 'Retirer des sessions montre',
     watchDrop: 'Déposer ici pour ajouter à la montre', watchReturn: 'Relâcher pour retirer de la montre',
@@ -144,6 +157,8 @@ export const LABELS = {
     expand: 'Mostrar todas as sessões acompanhadas', empty: 'Nenhuma sessão acompanhada exige atenção',
     watchMode: 'Estão de olho em você',
     settingsSection: 'Sessões acompanhadas',
+    defaultView: 'Visualização padrão', defaultViewHint: 'Entra em vigor na próxima vez que você abrir ou recarregar a página.',
+    viewAll: 'Todas', viewCollapsed: 'Recolhida', viewAttention: 'Exigem atenção',
     watchModeHint: 'Altera as sessões acompanhadas para o tema relógio e exibe a duração total na linha.',
     watchSection: 'Sessões relógio', watchWatch: 'Adicionar às sessões relógio', watchUnwatch: 'Remover das sessões relógio',
     watchDrop: 'Solte aqui para adicionar ao relógio', watchReturn: 'Solte para remover do relógio',
@@ -166,6 +181,8 @@ export const LABELS = {
     expand: 'Показать все отслеживаемые сеансы', empty: 'Нет отслеживаемых сеансов, требующих внимания',
     watchMode: 'Вас засекли.',
     settingsSection: 'Отслеживаемые сеансы',
+    defaultView: 'Вид по умолчанию', defaultViewHint: 'Вступит в силу при следующем открытии или обновлении страницы.',
+    viewAll: 'Все', viewCollapsed: 'Свёрнут', viewAttention: 'Требуют внимания',
     watchModeHint: 'Переключает отслеживаемые сеансы на тему «часы» и показывает общее время работы в строке.',
     watchSection: 'Сеансы-часы', watchWatch: 'Добавить в часы', watchUnwatch: 'Убрать из часов',
     watchDrop: 'Перетащите сюда, чтобы добавить в часы', watchReturn: 'Отпустите, чтобы убрать из часов',
@@ -179,7 +196,7 @@ export const LABELS = {
     durationH: '{h}ч', durationHM: '{h}ч {m}м',
     durationD: '{d}д', durationDH: '{d}д {h}ч',
   },
-}
+})
 
 export type WatchedLabel = keyof typeof LABELS.en
 

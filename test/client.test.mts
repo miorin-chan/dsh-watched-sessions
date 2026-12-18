@@ -7,6 +7,8 @@ let registration
 const listeners = new Map()
 const storeData = new Map<string, string>()
 const WATCHED_KEY = 'dsh.watched-sessions.v1'
+const DEFAULT_VIEW_KEY = 'dsh.watched-sessions.default-view.v1'
+const LIST_VIEW_KEY = 'dsh.session-list-toggle.default-view.v1'
 const storage = {
   getItem: (key: string) => storeData.get(key) ?? null,
   setItem: (key: string, value: string) => { storeData.set(key, value) },
@@ -51,7 +53,6 @@ const {
   WatchedBrowser,
   WatchedReturnTarget,
   WatchModeOverlay,
-  WatchModeSettings,
 } = plugin.__test
 
 const ids = ['alpha', 'beta', 'gamma']
@@ -98,7 +99,7 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
   const eventListeners = new Map<string, Set<() => void>>()
   const menu = new Map()
   const entries = startEmpty ? [] : [native]
-  const labels = new Set()
+  const labels = new Map()
   const workspace = observable({ archivedSessionIds: [] })
   const services = new Map<string, unknown>()
   function changed(slotName = 'sidebar.workspaces') {
@@ -138,7 +139,7 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
         for (const [locale, dict] of Object.entries(dictionaries)) {
           assert.deepEqual(Object.keys(dict).sort(), baseKeys, `locale ${locale} keys`)
         }
-        labels.add(name)
+        labels.set(name, dictionaries)
         return () => { labels.delete(name) }
       },
     },
@@ -546,6 +547,93 @@ test('keeps the native view active when its binding is incompatible', () => {
   try {
     assert.deepEqual(f.bySlot('sidebar.workspaces'), [f.native])
     assert.equal(f.menu.size, 0)
+  } finally {
+    f.stop()
+  }
+})
+
+test('restores only valid watched defaults and keeps the ordinary list and Watch Mode independent', () => {
+  storeData.clear()
+  setSaved('["alpha","beta"]')
+  storeData.set(LIST_VIEW_KEY, 'attention')
+  storeData.set(WATCH_MODE_STORAGE_KEY, 'true')
+  assert.equal(createWatched(storage).getSnapshot().view, 'all')
+  for (const value of ['all', 'collapsed', 'attention']) {
+    const watched = createWatched(storage)
+    const current = watched.getSnapshot()
+    assert.equal(watched.defaultView.set(value), true)
+    assert.equal(watched.defaultView.getSnapshot(), value)
+    assert.equal(watched.getSnapshot(), current)
+    assert.equal(storeData.get(DEFAULT_VIEW_KEY), value)
+    const reopened = createWatched(storage)
+    assert.equal(reopened.getSnapshot().view, value)
+    reopened.cycleView()
+    assert.equal(storeData.get(DEFAULT_VIEW_KEY), value)
+  }
+  for (const value of ['', 'inactive', 'toString', '__proto__', '"collapsed"', 'ATTENTION']) {
+    storeData.set(DEFAULT_VIEW_KEY, value)
+    const watched = createWatched(storage)
+    assert.equal(watched.getSnapshot().view, 'all', value)
+    assert.equal(watched.defaultView.getSnapshot(), 'all')
+    assert.equal(watched.defaultView.set(value), false)
+    assert.equal(watched.defaultView.getSnapshot(), 'all')
+    assert.equal(storeData.get(DEFAULT_VIEW_KEY), value)
+  }
+  assert.equal(saved(), '["alpha","beta"]')
+  assert.equal(storeData.get(LIST_VIEW_KEY), 'attention')
+  assert.equal(storeData.get(WATCH_MODE_STORAGE_KEY), 'true')
+})
+
+test('an inaccessible client store falls back to all and cannot accept a new default', () => {
+  const blocked = {
+    getItem() { throw new Error('blocked') },
+    setItem() { throw new Error('quota') },
+  }
+  for (const source of [undefined, blocked]) {
+    const watched = createWatched(source)
+    assert.equal(watched.getSnapshot().view, 'all')
+    watched.cycleView()
+    assert.equal(watched.defaultView.set('attention'), false)
+    assert.equal(watched.defaultView.getSnapshot(), 'all')
+    assert.equal(watched.getSnapshot().view, 'collapsed')
+  }
+})
+
+test('samples the default at apply and keeps the page view through storage events and sidebar remounts', () => {
+  storeData.clear()
+  setSaved('["alpha"]')
+  storeData.set(DEFAULT_VIEW_KEY, 'collapsed')
+  const f = fixture({ startEmpty: true })
+  plugin.apply(f.ctx)
+  try {
+    storeData.set(DEFAULT_VIEW_KEY, 'attention')
+    listeners.get('storage')({ key: DEFAULT_VIEW_KEY })
+    f.entries.push(f.native)
+    f.changed()
+    const watched = f.ctx.slots.entriesOfSlot()[0].inject().hooks.watched
+    assert.equal(watched.getSnapshot().view, 'collapsed')
+    assert.equal(watched.defaultView.getSnapshot(), 'attention')
+    watched.cycleView()
+    assert.equal(watched.defaultView.set('collapsed'), true)
+    f.entries.splice(f.entries.indexOf(f.native), 1)
+    f.changed()
+    assert.equal(f.bySlot().length, 0)
+    f.entries.push(f.native)
+    f.changed()
+    const remounted = f.ctx.slots.entriesOfSlot()[0].inject().hooks.watched
+    assert.equal(remounted.getSnapshot().view, 'attention')
+    remounted.watch('beta', 'Beta')
+    assert.equal(remounted.getSnapshot().view, 'all')
+    remounted.cycleView()
+    remounted.place('gamma')
+    assert.equal(remounted.getSnapshot().view, 'all')
+    assert.equal(storeData.get(DEFAULT_VIEW_KEY), 'collapsed')
+    assert.equal(createWatched(storage).getSnapshot().view, 'collapsed')
+    remounted.cycleView()
+    storeData.clear()
+    listeners.get('storage')({ key: null })
+    assert.equal(remounted.defaultView.getSnapshot(), 'all')
+    assert.equal(remounted.getSnapshot().view, 'collapsed')
   } finally {
     f.stop()
   }
@@ -1039,22 +1127,17 @@ test('batches runtime requests when configured, caches hits, retries status race
   }
 })
 
-test('switches icons, titles, detail-page setting, and overlay CSS in watch mode', () => {
+test('switches icons, titles, and overlay CSS in watch mode', () => {
   const TooltipStub = ({ children }: { children?: unknown }) => children
-  const SwitchStub = (props: Record<string, unknown>) => ({ type: 'switch-stub', props })
   let nextId = 0
   const react = {
     ...require('react'),
     useId: () => `:watch-${nextId++}:`,
-    useSyncExternalStore: (subscribe: (cb: () => void) => () => void, getSnapshot: () => unknown) => {
-      void subscribe
-      return getSnapshot()
-    },
   }
   const uiPlugin = registration.factory((name: string) => {
     if (name === 'react') return react
     if (isPrimitives(name)) {
-      return { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub, Switch: SwitchStub }
+      return { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub }
     }
     return require(name)
   })
@@ -1102,16 +1185,6 @@ test('switches icons, titles, detail-page setting, and overlay CSS in watch mode
   }), shouldExpand)
   assert.ok(findElement(returnEye, element => element.type === 'svg' && element.props?.['data-dsh-watch-icon'] === 'eye-off'))
 
-  storeData.clear()
-  const wm = uiPlugin.__test.createWatchMode(storage)
-  assert.equal(uiPlugin.__test.WatchModeSettings({ view: 'summary', watchMode: wm, t: (k: string) => k }), null)
-  const pageView = expandNode(uiPlugin.__test.WatchModeSettings({ view: 'page', watchMode: wm, t: (k: string) => k }), isKnobComponent)
-  const sw = findElement(pageView, element => element.type === SwitchStub)
-  assert.equal(sw?.props?.checked, false)
-  assert.equal(sw?.props?.label, 'watchMode')
-  ;(sw?.props?.onChange as (next: boolean) => void)(true)
-  assert.equal(wm.getSnapshot(), true)
-
   assert.equal(uiPlugin.__test.WatchModeOverlay({ useWatchMode: (sel: (v: boolean) => boolean) => sel(false) }), null)
   const overlayOn = uiPlugin.__test.WatchModeOverlay({ useWatchMode: (sel: (v: boolean) => boolean) => sel(true) })
   const overlayStyle = findElement(overlayOn, element => element.type === 'style')
@@ -1125,49 +1198,91 @@ test('switches icons, titles, detail-page setting, and overlay CSS in watch mode
   assert.match(builtCss, /img\[src="a"\],\s*img\[src="b"\]/)
 })
 
-test('exposes watch mode settings on own bundle config and scopes runtime slots to watched rows', async t => {
-  const SwitchStub = (props: Record<string, unknown>) => ({ type: 'switch-stub', props })
+test('the shared detail panel saves only the next view and reports failed writes without changing selection', t => {
+  const Switch = () => null
+  const SegmentedControl = () => null
+  let failed = false
   const react = {
     ...require('react'),
-    useCallback: (fn: unknown) => fn,
-    useSyncExternalStore: (subscribe: (cb: () => void) => () => void, getSnapshot: () => unknown) => {
-      void subscribe
-      return getSnapshot()
-    },
+    useId: () => ':watched-settings:',
+    useState: () => [failed, (next: boolean) => { failed = next }],
+    useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
   }
   const uiPlugin = registration.factory((name: string) => {
     if (name === 'react') return react
     if (isPrimitives(name)) {
-      return {
-        HoverCardGroup: ({ children }: { children?: unknown }) => children,
-        IconClockOutlineMedium: () => ({ type: 'svg' }),
-        IconEditOutlineRegular: () => ({ type: 'svg' }),
-        Tooltip: ({ children }: { children?: unknown }) => children,
-        Switch: SwitchStub,
-      }
+      return { Switch, SegmentedControl, IconPanelLeftOutlineMedium: () => null, IconClockOutlineMedium: () => null }
     }
     return require(name)
   })
 
   storeData.clear()
-  const wm = uiPlugin.__test.createWatchMode(storage)
-  const settings = expandNode(uiPlugin.__test.WatchModeSettings({
-    view: 'page', watchMode: wm, t: (k: string) => k,
-  }), isKnobComponent) as ElementNode
-  assert.equal(settings?.props?.['data-dsh-watched-sessions-settings'], '')
-  const sw = findElement(settings, element => element.type === SwitchStub)
-  assert.ok(sw)
-  assert.equal(sw.props?.checked, false)
-  ;(sw.props?.onChange as (next: boolean) => void)(true)
-  assert.equal(wm.getSnapshot(), true)
-  assert.equal(uiPlugin.__test.WatchModeSettings({
-    view: 'summary', watchMode: wm, t: (k: string) => k,
-  }), null)
+  storeData.set(DEFAULT_VIEW_KEY, 'collapsed')
+  const f = fixture()
+  uiPlugin.apply(f.ctx)
+  t.after(() => f.stop())
+  const { watched, watchMode } = f.ctx.slots.entriesOfSlot()[0].inject().hooks
+  const [config] = f.bySlot('plugins.bundle.config')
+  const dictionaries = f.labels.get(config.locale)
+  const render = (locale = 'zh', view = 'page') => expandNode(config.component({
+    view, t: (key: string) => dictionaries[locale][key],
+  }), type => type === uiPlugin.__test.WatchedSettings || isKnobComponent(type)) as ElementNode
+  const control = (settings: ElementNode) => {
+    const row = findElement(settings, element => element.props?.['data-dsh-default-view'] === '')
+    assert.equal(row?.props?.['data-knobs-wrap'], 'wide')
+    return findElement(row, element => element.type === SegmentedControl)?.props as {
+      id: string; value: string; label: string; options: { value: string; label: string }[]; onChange(next: string): void
+    }
+  }
+  assert.equal(render('en', 'summary'), null)
+  const settings = render()
+  assert.equal(settings.props?.['data-dsh-watched-sessions-settings'], '')
+  assert.equal(control(settings).id, ':watched-settings:')
+  assert.equal(control(settings).label, '默认视图')
+  assert.equal(control(settings).value, 'collapsed')
+  assert.deepEqual(control(settings).options, [
+    { value: 'all', label: '全部' }, { value: 'collapsed', label: '收起' }, { value: 'attention', label: '需关注' },
+  ])
+  assert.ok(findElement(settings, element => element.props?.children === '下次打开或刷新页面时生效。'))
+  const english = render('en')
+  assert.equal(control(english).label, 'Default view')
+  assert.deepEqual(control(english).options.map(option => option.label), ['All', 'Collapsed', 'Needs attention'])
+  assert.ok(findElement(english, element => element.props?.children === 'Takes effect the next time you open or reload the page.'))
   const settingsStyle = findElement(settings, element => element.type === 'style')
   const settingsCss = String(settingsStyle?.props?.children ?? '')
   assert.match(settingsCss, /\[data-dsh-aggregate-member\]/)
   assert.doesNotMatch(settingsCss, /--dsw-alias-card-fill/)
   assert.match(settingsCss, /@container \(max-width:\s*440px\)/)
+  assert.match(settingsCss, /@container \(max-width:\s*520px\)/)
+
+  const save = t.mock.method(storage, 'setItem', () => { throw new Error('quota') })
+  control(settings).onChange('attention')
+  const rejected = render()
+  assert.equal(control(rejected).value, 'collapsed')
+  assert.equal(storeData.get(DEFAULT_VIEW_KEY), 'collapsed')
+  assert.equal(findElement(rejected, element => element.props?.role === 'alert')?.props?.children, '未能保存设置。')
+  save.mock.restore()
+  control(rejected).onChange('attention')
+  assert.equal(control(render()).value, 'attention')
+  assert.equal(findElement(render(), element => element.props?.role === 'alert'), undefined)
+  assert.equal(watched.getSnapshot().view, 'collapsed')
+  assert.equal(createWatched(storage).getSnapshot().view, 'attention')
+
+  const sw = findElement(settings, element => element.type === Switch)
+  assert.equal(sw?.props?.checked, false)
+  assert.equal(sw?.props?.label, '你在被做成表')
+  ;(sw?.props?.onChange as (next: boolean) => void)(true)
+  assert.equal(watchMode.getSnapshot(), true)
+  assert.equal(control(render()).value, 'attention')
+})
+
+test('scopes runtime slots to watched rows', async t => {
+  const react = { ...require('react'), useCallback: (fn: unknown) => fn }
+  const uiPlugin = registration.factory((name: string) => {
+    if (name === 'react') return react
+    if (isPrimitives(name)) return { IconEditOutlineRegular: () => ({ type: 'svg' }) }
+    return require(name)
+  })
 
   const runtime = uiPlugin.__test.createRuntimeClient()
   try {

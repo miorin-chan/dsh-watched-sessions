@@ -1,3 +1,5 @@
+import { createPreference, type PreferenceStorage } from './preference'
+
 export const WATCH_MODE_STORAGE_KEY = 'dsh.watched-sessions.watch-mode.v1'
 
 /**
@@ -16,44 +18,9 @@ export const WATCH_PLUGIN_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" wi
 export const WATCH_PLUGIN_ICON_DATA_URI = `data:image/svg+xml,${encodeURIComponent(WATCH_PLUGIN_ICON_SVG)}`
 
 /** Client-local Watch Mode easter egg preference persisted in localStorage. */
-export function createWatchMode(storage: Pick<Storage, 'getItem' | 'setItem'> | undefined) {
-  function read(): boolean {
-    try {
-      return storage?.getItem(WATCH_MODE_STORAGE_KEY) === 'true'
-    } catch {
-      return false
-    }
-  }
-
-  let enabled = read()
-  const listeners = new Set<() => void>()
-
-  function publish(next: boolean): void {
-    if (next === enabled) return
-    enabled = next
-    for (const listener of listeners) listener()
-  }
-
-  return {
-    getSnapshot: () => enabled,
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    setEnabled(next: boolean): boolean {
-      let persisted = true
-      try {
-        storage?.setItem(WATCH_MODE_STORAGE_KEY, String(next))
-      } catch {
-        persisted = false
-      }
-      publish(next)
-      return persisted
-    },
-    sync() {
-      publish(read())
-    },
-  }
+export function createWatchMode(storage: PreferenceStorage) {
+  const { set, ...source } = createPreference(storage, WATCH_MODE_STORAGE_KEY, value => value === 'true', 'temporary')
+  return { ...source, setEnabled: set }
 }
 
 export type WatchMode = ReturnType<typeof createWatchMode>

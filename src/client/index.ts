@@ -24,9 +24,9 @@ import { createRuntimeClient, formatDuration, type RuntimeClient } from './runti
 import {
   INITIAL_SEARCH_LANES, isTitleHistorySearch, mergeSearchPages, runSearchLanes, searchFeedback, updateSearchLanes, type HistorySearch,
 } from './sidebar-search'
-import { buildWatchModeCss, WatchModeOverlay, WatchModeSettings } from './watch-mode-settings'
+import { buildWatchModeCss, WatchModeOverlay, WatchedSettings } from './watch-mode-settings'
 import { createWatchMode, WATCH_MODE_STORAGE_KEY, type WatchMode } from './watch-mode'
-import { canWatch, createWatched, STORAGE_KEY, type Watched } from './watched'
+import { canWatch, createWatched, DEFAULT_VIEW_STORAGE_KEY, STORAGE_KEY, type Watched } from './watched'
 import { WatchedArea, WatchedReturnTarget } from './watched-area'
 import { createWatchedSummary } from './watched-summary'
 
@@ -171,6 +171,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY || event.key === null) watched.sync()
+      if (event.key === DEFAULT_VIEW_STORAGE_KEY || event.key === null) watched.defaultView.sync()
       if (event.key === WATCH_MODE_STORAGE_KEY || event.key === null) watchMode.sync()
     }
     const removeArchived = () => watched.removeArchived(ctx.workspaces.list.getSnapshot().archivedSessionIds)
@@ -181,7 +182,7 @@ export function apply(ctx: Context): void {
   }, `${NS}: preferences`)
   ctx.slots.inject(CONFIG_SLOT, () => ctx.slots.register({ name: CONFIG_SLOT, key: BUNDLE, locale: NS },
     ({ view, t }: PropsRuntime<typeof CONFIG_SLOT> & PropsLocale<typeof NS>) =>
-      createElement(WatchModeSettings, { view, watchMode, t }),
+      createElement(WatchedSettings, { view, defaultView: watched.defaultView, watchMode, t }),
   ))
   ctx.slots.inject(OVERLAY_SLOT, () => ctx.slots.register({
     name: OVERLAY_SLOT, id: `${NS}.watch-mode`, inject: () => ({ hooks: { watchMode, watchedSummary } }),
@@ -211,7 +212,7 @@ export const __test = {
   WatchedArea,
   WatchedBrowser,
   WatchedReturnTarget,
+  WatchedSettings,
   WatchModeOverlay,
-  WatchModeSettings,
   workspaceBinding,
 }

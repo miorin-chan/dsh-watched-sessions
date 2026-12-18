@@ -1,7 +1,9 @@
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { createPreference, type PreferenceStorage } from './preference'
 
 export const STORAGE_KEY = 'dsh.watched-sessions.v1'
+export const DEFAULT_VIEW_STORAGE_KEY = 'dsh.watched-sessions.default-view.v1'
 
 export type WatchLanding = { id: SessionId; half: 'before' | 'after' }
 
@@ -60,12 +62,11 @@ function decodeIds(value: string | null): readonly SessionId[] {
   return []
 }
 
-/**
- * The ordered IDs persist as a view preference of this client.
- * The header view lasts for the page, so a reload shows every watched session again.
- */
-export function createWatched(storage: Pick<Storage, 'getItem' | 'setItem'> | undefined) {
-  let snapshot: WatchedSnapshot = { ids: [], view: 'all' }
+/** Sample the default once per apply. Later preference changes leave the live section alone. */
+export function createWatched(storage: PreferenceStorage) {
+  const defaultView = createPreference<WatchedView>(storage, DEFAULT_VIEW_STORAGE_KEY,
+    value => value === 'collapsed' || value === 'attention' ? value : 'all', 'keep')
+  let snapshot: WatchedSnapshot = { ids: [], view: defaultView.getSnapshot() }
   const listeners = new Set<() => void>()
 
   function read(): readonly SessionId[] {
@@ -102,8 +103,9 @@ export function createWatched(storage: Pick<Storage, 'getItem' | 'setItem'> | un
     })
   }
 
-  snapshot = { ids: read(), view: 'all' }
+  snapshot.ids = read()
   return {
+    defaultView,
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener)

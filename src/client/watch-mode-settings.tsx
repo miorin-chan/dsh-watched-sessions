@@ -1,12 +1,13 @@
-import { IconClockOutlineMedium, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconClockOutlineMedium, IconPanelLeftOutlineMedium, SegmentedControl, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { PropsHooks, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
-import { useSyncExternalStore } from 'react'
+import { useId, useState, useSyncExternalStore } from 'react'
 // @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5, src/client/rows/Rows.module.css: rowResting, timestamp, time, hoverContent, hoverTime.
 import rowsCss from '@deepseek-ai/dsh-client-ui-workspace/src/client/rows/Rows.module.css'
 import type { WatchedTranslate } from './labels'
 import { WATCH_PLUGIN_ICON_DATA_URI, type WatchMode } from './watch-mode'
+import type { Watched, WatchedView } from './watched'
 import css from './watched.module.css'
 
 declare const __WATCHED_ICON__: string
@@ -51,16 +52,60 @@ export function buildWatchModeCss(iconRaw: string, iconTrimmed: string): string 
 `
 }
 
-export function WatchModeSettings({ view, watchMode, t }: {
+const DEFAULT_VIEW_CONTROL = 'dsh-watched-sessions-default-view'
+const SETTINGS_STYLES = `
+[data-dsh-default-view] .${DEFAULT_VIEW_CONTROL} {
+  grid-auto-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.${DEFAULT_VIEW_CONTROL} [role='tab'] {
+  min-width: 0;
+  min-height: 28px;
+  height: auto;
+  padding-inline: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+`
+
+export function WatchedSettings({ view, defaultView, watchMode, t }: {
   view: 'summary' | 'page'
+  defaultView: Watched['defaultView']
   watchMode: WatchMode
   t: PropsLocale<'dsh-watched-sessions'>['t'] | WatchedTranslate
 }) {
+  const id = useId()
+  const selected = useSyncExternalStore(defaultView.subscribe, defaultView.getSnapshot)
+  const [failed, setFailed] = useState(false)
   const enabled = useSyncExternalStore(watchMode.subscribe, watchMode.getSnapshot)
   if (view !== 'page') return null
+  const defaultViewLabel = t('defaultView')
   const label = t('watchMode')
   return (
-    <KnobsPanel scope="@miorin/dsh-watched-sessions" heading={t('settingsSection')} data-dsh-watched-sessions-settings="">
+    <KnobsPanel scope="@miorin/dsh-watched-sessions" heading={t('settingsSection')}
+      styles={SETTINGS_STYLES} data-dsh-watched-sessions-settings="">
+      <KnobRow
+        data-dsh-default-view=""
+        wrap="wide"
+        icon={<IconPanelLeftOutlineMedium size={16} />}
+        title={defaultViewLabel}
+        description={t('defaultViewHint')}
+        feedback={failed ? { id: `${id}-error`, text: t('saveFailed'), tone: 'alert' } : undefined}
+        control={
+          <SegmentedControl<WatchedView>
+            id={id}
+            className={DEFAULT_VIEW_CONTROL}
+            label={defaultViewLabel}
+            value={selected}
+            options={[
+              { value: 'all', label: t('viewAll') },
+              { value: 'collapsed', label: t('viewCollapsed') },
+              { value: 'attention', label: t('viewAttention') },
+            ]}
+            onChange={next => { setFailed(!defaultView.set(next)) }}
+          />
+        }
+      />
       <KnobRow
         data-dsh-watched-sessions-watch-mode-setting=""
         icon={<IconClockOutlineMedium size={16} />}
