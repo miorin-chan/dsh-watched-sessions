@@ -904,12 +904,14 @@ test('isolates slow sessions per request, respects timeout and AbortSignal polyf
   }
 })
 
-test('resets failed/in-flight runtime requests on connection/reset and supports page transport fetch', async () => {
-  const originalTransport = (globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__
+test('resets failed/in-flight runtime requests on connection/reset and supports page transport fetch', async t => {
+  const page = globalThis as { __DSH_TRANSPORT__?: unknown }
+  const originalTransport = page.__DSH_TRANSPORT__
+  t.after(() => { page.__DSH_TRANSPORT__ = originalTransport })
   const transportRequests: string[] = []
   let failMode = true
 
-  ;(globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__ = {
+  page.__DSH_TRANSPORT__ = {
     fetch: async (input: string) => {
       transportRequests.push(input)
       const id = new URL(input, 'http://localhost/').searchParams.get('id')!
@@ -942,11 +944,11 @@ test('resets failed/in-flight runtime requests on connection/reset and supports 
     stopReady()
     stopErr()
   } finally {
-    ;(globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__ = originalTransport
     client.dispose()
   }
 
   // Host connection/reset emits runtime.reset() cleanly for active subscribers.
+  failMode = true
   storeData.clear()
   const f = fixture()
   plugin.apply(f.ctx)
@@ -954,8 +956,8 @@ test('resets failed/in-flight runtime requests on connection/reset and supports 
     const replacement = f.ctx.slots.entriesOfSlot()[0]
     const rt = replacement.inject().runtime
     const stop = rt.track('alpha', '1:0:0', false)
-    await new Promise(resolve => setTimeout(resolve, 35))
-    assert.deepEqual(rt.getEntry('alpha'), { status: 'error' })
+    await t.waitFor(() => assert.deepEqual(rt.getEntry('alpha'), { status: 'error' }))
+    assert.equal(transportRequests.at(-1), 'api/watched-sessions/runtime?id=alpha')
     f.emit('connection/reset')
     assert.deepEqual(rt.getEntry('alpha'), { status: 'loading' })
     stop()
