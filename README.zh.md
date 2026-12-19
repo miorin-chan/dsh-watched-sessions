@@ -26,11 +26,11 @@
 **常驻会话分区**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="221" alt="常驻会话分区中的两条会话与计数" src="docs/assets/screenshots/main-light.png"> </picture>
+width="272" alt="常驻会话分区中的两条会话与计数" src="docs/assets/screenshots/main-light.png"> </picture>
 
 **会话菜单**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png">
-<img width="128" alt="会话菜单中的「设为常驻」操作" src="docs/assets/screenshots/entry-light.png"> </picture>
+<img width="179" alt="会话菜单中的「设为常驻」操作" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 [项目文档](docs/README.md)

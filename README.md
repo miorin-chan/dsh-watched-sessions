@@ -32,12 +32,12 @@ The screenshots show the Chinese interface.
 
 **Watched section**
 
-<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="221"
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="272"
 alt="Watched section showing two sessions and their count" src="docs/assets/screenshots/main-light.png"> </picture>
 
 **Session menu**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png">
-<img width="128" alt="Session menu with the Watch action" src="docs/assets/screenshots/entry-light.png"> </picture>
+<img width="179" alt="Session menu with the Watch action" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 [Project documentation](docs/README.md)
