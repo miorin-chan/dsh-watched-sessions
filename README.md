@@ -30,9 +30,14 @@ and select it in **Plugins → Add plugin**.
 
 The screenshots show the Chinese interface.
 
-| | Light | Dark |
-| --- | --- | --- |
-| Watched section | ![Watched section showing two sessions and their count (light theme)](docs/assets/screenshots/main-light.png) | ![Watched section showing two sessions and their count (dark theme)](docs/assets/screenshots/main-dark.png) |
-| Session menu | ![Session menu with the Watch action (light theme)](docs/assets/screenshots/entry-light.png) | ![Session menu with the Watch action (dark theme)](docs/assets/screenshots/entry-dark.png) |
+**Watched section**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="221"
+alt="Watched section showing two sessions and their count" src="docs/assets/screenshots/main-light.png"> </picture>
+
+**Session menu**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png">
+<img width="128" alt="Session menu with the Watch action" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 [Project documentation](docs/README.md)

@@ -23,9 +23,14 @@
 
 ## 界面截图
 
-| | 浅色 | 深色 |
-| --- | --- | --- |
-| 常驻会话分区 | ![常驻会话分区中的两条会话与计数（浅色主题）](docs/assets/screenshots/main-light.png) | ![常驻会话分区中的两条会话与计数（深色主题）](docs/assets/screenshots/main-dark.png) |
-| 会话菜单 | ![会话菜单中的「设为常驻」操作（浅色主题）](docs/assets/screenshots/entry-light.png) | ![会话菜单中的「设为常驻」操作（深色主题）](docs/assets/screenshots/entry-dark.png) |
+**常驻会话分区**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
+width="221" alt="常驻会话分区中的两条会话与计数" src="docs/assets/screenshots/main-light.png"> </picture>
+
+**会话菜单**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png">
+<img width="128" alt="会话菜单中的「设为常驻」操作" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 [项目文档](docs/README.md)
