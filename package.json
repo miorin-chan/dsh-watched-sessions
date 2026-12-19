@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-watched-sessions",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "license": "MIT",
   "description": "Keep chosen sessions at the top of the sidebar, collapsible or filtered to those needing attention.",
   "type": "module",
