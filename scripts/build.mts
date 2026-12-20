@@ -166,6 +166,11 @@ if (clientEntry !== undefined) {
     platform: 'browser',
     target: 'es2022',
     external: CLIENT_EXTERNAL,
+    alias: {
+      '@deepseek-ai/dsh-client-ui-primitives/client': '@deepseek-ai/dsh-client-ui-primitives',
+      // Both sections use the very same row implementation and CSS module class names.
+      '@deepseek-ai/dsh-client-ui-workspace': dirname(require.resolve('@deepseek-ai/dsh-client-ui-workspace/package.json')),
+    },
   }, '')
   targets.push({ file: 'client.js', content: envelope(script, styles, iconDataUrl, trimmedIconDataUrl) })
 }

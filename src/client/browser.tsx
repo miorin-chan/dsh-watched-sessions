@@ -1,39 +1,25 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import { IconArchiveOutlineRegular, IconEditOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconUnarchiveOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { SessionRowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
-// @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5, src/client/rows/Rows.module.css: iconButton, pinnedAction, time, hoverTime.
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import type { SectionInput, SectionState } from '@miorin/dsh-session-list'
+// @deepseek-ai/dsh-client-ui-workspace 0.3.0-rc.4, src/client/tree.ts and src/client/rows/Rows.module.css.
+import { deriveFlat, owningGroupKey } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
 import css from '@deepseek-ai/dsh-client-ui-workspace/src/client/rows/Rows.module.css'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import clsx from 'clsx'
 import type { WatchedTranslate } from './labels'
 import { formatDuration, runtimeElapsedMs, type RuntimeClient, type SessionRuntimeEntry } from './runtime'
-import { WorkspaceBrowser, type WatchedBrowserProps } from './upstream/WorkspaceBrowser'
 import watchedCss from './watched.module.css'
-
-declare const __WATCHED_STYLES__: string
-
-// Without Session workspace subtitle, the factory renders nothing and rows stay on one line.
-const WORKSPACE_LABEL = 'dsh-session-workspace-label.flat-workspace'
-declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface SlotFactoryMap {
-    [WORKSPACE_LABEL]: { scope: 'root'; props: { sessionId: SessionId; surface: 'trailing' | 'hover' }; locale: 'workspace' }
-  }
-}
-
-type RowTarget = Extract<ContextMenuTarget, { kind: 'session' }>
-export type RunRowAction = (target: RowTarget, iconKey: string) => void
-
-type BrowserProps = Omit<WatchedBrowserProps, 'renderSlot' | 'renderWatchedSlot' | '__renders'> & {
-  runRowAction: RunRowAction
-  runtime: RuntimeClient
-}
+import { needsAttention } from './attention'
+import type { DraftSource } from './drafts'
+import { useWatchDrag } from './drag'
+import type { WatchMode } from './watch-mode'
+import { canWatch, visibleWatchedIds, type Watched } from './watched'
+import { WatchedArea, WatchedReturnTarget, returnDropHandlers, watchedReturnClass } from './watched-area'
 
 type SessionRuntimeHookProps = {
   sessionId: SessionId
   runtime: RuntimeClient
-  useSessions: BrowserProps['useSessions']
-  useSessionStatus: BrowserProps['useSessionStatus']
+  useSessions: SectionInput['useSessions']
+  useSessionStatus: SectionInput['useSessionStatus']
   labelWatched: WatchedTranslate
 }
 
@@ -88,86 +74,109 @@ function SessionHoverRuntime(props: SessionRuntimeHookProps) {
   )
 }
 
-/** The stock browser's child slot declarations remain with its registration. Reuse its structured actions here. */
-export function WatchedBrowser(props: BrowserProps) {
-  const { runtime, ...browserProps } = props
-  const { runRowAction, t, labelWatched, useSessionAccess, useSessionStatus, useSessions, useWorkspaces, useWatchedDrafts, useWatchMode } = browserProps
-  const watchModeEnabled = useWatchMode(enabled => enabled)
-  const { useStore, renderFactorySlot } = browserProps
-  const flat = useStore(view => view.groupBy === 'flat')
-  const renderRowParts: WatchedBrowserProps['renderSlot'] = useCallback((name, owner) => {
-    if (!('sessionId' in owner) || typeof owner.sessionId !== 'string') return null
-    const sessionId = owner.sessionId as SessionId
-    if (name === 'sidebar.session.row.leading') {
-      return <DraftMark sessionId={sessionId} useWatchedDrafts={useWatchedDrafts} labelWatched={labelWatched} />
-    }
-    if (flat && (name === 'sidebar.session.row.trailing' || name === 'sidebar.session.row.hover')) {
-      return renderFactorySlot(WORKSPACE_LABEL, { sessionId, surface: name === 'sidebar.session.row.trailing' ? 'trailing' : 'hover' })
-    }
-    if (name !== 'sidebar.workspaces.session.row.action'
-      || !('displayTitle' in owner) || typeof owner.displayTitle !== 'string') return null
-    return <SessionActions sessionId={sessionId} displayTitle={owner.displayTitle}
-      useWorkspaces={useWorkspaces} useSessionAccess={useSessionAccess} t={t} runRowAction={runRowAction} />
-  }, [flat, labelWatched, renderFactorySlot, runRowAction, t, useSessionAccess, useWatchedDrafts, useWorkspaces])
-  const renderWatchedRowParts: WatchedBrowserProps['renderSlot'] = useCallback((name, owner) => {
-    if (name !== 'sidebar.session.row.trailing' && name !== 'sidebar.session.row.hover') {
-      return renderRowParts(name, owner)
-    }
-    if (!watchModeEnabled || !('sessionId' in owner) || typeof owner.sessionId !== 'string') return null
+/** Preserve the host's actions, marks and hover extensions alongside the optional watch timer. */
+export function renderWatchedRow(
+  { renderSlot, useSessionStatus, useSessions }: Pick<SectionInput, 'renderSlot' | 'useSessionStatus' | 'useSessions'>,
+  runtime: RuntimeClient, labelWatched: WatchedTranslate, watchMode: boolean,
+): SectionInput['renderSlot'] {
+  return (name, owner, options) => {
+    const original = renderSlot(name, owner, options)
+    if (!watchMode || (name !== 'sidebar.session.row.trailing' && name !== 'sidebar.session.row.hover')
+      || !('sessionId' in owner) || typeof owner.sessionId !== 'string') return original
     const RuntimeMark = name === 'sidebar.session.row.trailing' ? SessionRuntimeBadge : SessionHoverRuntime
-    return <RuntimeMark sessionId={owner.sessionId as SessionId} runtime={runtime}
-      useSessions={useSessions} useSessionStatus={useSessionStatus} labelWatched={labelWatched} />
-  }, [labelWatched, renderRowParts, runtime, useSessionStatus, useSessions, watchModeEnabled])
-  return (
-    <>
-      <style>{__WATCHED_STYLES__}</style>
-      <WorkspaceBrowser {...browserProps} renderSlot={renderRowParts} renderWatchedSlot={renderWatchedRowParts} />
-    </>
-  )
+    return <>{original}<RuntimeMark sessionId={owner.sessionId as SessionId} runtime={runtime}
+      useSessions={useSessions} useSessionStatus={useSessionStatus} labelWatched={labelWatched} /></>
+  }
 }
 
-function DraftMark({ sessionId, useWatchedDrafts, labelWatched }: { sessionId: SessionId } & Pick<
-  BrowserProps, 'useWatchedDrafts' | 'labelWatched'
->) {
-  if (!useWatchedDrafts(ids => ids.has(sessionId))) return null
-  const label = labelWatched('unsentDraft')
-  return (
-    <span className={watchedCss.draftMark} data-dsh-session-draft="" role="img" aria-label={label} title={label}>
-      <IconEditOutlineRegular size={14} />
-    </span>
-  )
-}
+export function createWatchedSection(
+  watched: Watched, watchMode: WatchMode, watchedDrafts: DraftSource, runtime: RuntimeClient, labelWatched: WatchedTranslate,
+) {
+  function useSection(input: SectionInput): SectionState {
+    const {
+      enabled, browserRef, searchRoot, wsPlusRef, workspaces, list, rowState, currentId: watchedCurrentId,
+      renderSlot, renderFactorySlot, useContextMenu, useContextMenuOpener, useSessionAccess, useSessions,
+      useSessionStatus, home, t, open, requestSessionRename,
+    } = input
+    const { archivedSessionIds, pinnedSessionIds } = rowState
+    const watchModeEnabled = useSyncExternalStore(watchMode.subscribe, watchMode.getSnapshot)
+    const { ids, view: watchedView, menuMove } = useSyncExternalStore(watched.subscribe, watched.getSnapshot)
+    const previousMenuMove = useRef(menuMove)
+    const drafts = useSyncExternalStore(watchedDrafts.subscribe, watchedDrafts.getSnapshot)
+    const statuses = useSessionStatus(value => value)
+    const watchedIds = useMemo(() => enabled ? visibleWatchedIds(list, archivedSessionIds, ids) : [],
+      [enabled, list, archivedSessionIds, ids])
+    const excluded = useMemo(() => new Set(watchedIds), [watchedIds])
+    const watchedRows = useMemo(() => {
+      if (!watchedIds.length) return []
+      const nodes = new Map(deriveFlat(list, watchedIds, rowState, statuses).map(row => [row.id, row]))
+      return watchedIds.flatMap(id => nodes.get(id) ?? [])
+    }, [list, rowState, statuses, watchedIds])
+    const watchedAttention = useMemo(() => {
+      const context = { list, statuses, pinned: new Set(pinnedSessionIds), current: watchedCurrentId, drafts }
+      return new Set(watchedIds.filter(id => needsAttention(id, context)))
+    }, [list, statuses, pinnedSessionIds, watchedCurrentId, drafts, watchedIds])
+    const watchDrag = useWatchDrag(enabled, watched, id => canWatch(list, archivedSessionIds, id))
+    const renderRow = useMemo(() => renderWatchedRow(
+      { renderSlot, useSessionStatus, useSessions }, runtime, labelWatched, watchModeEnabled,
+    ), [renderSlot, useSessionStatus, useSessions, watchModeEnabled])
 
-function SessionActions({ sessionId, displayTitle, useWorkspaces, useSessionAccess, t, runRowAction }: SessionRowOwnerProps & Pick<
-  BrowserProps, 'useWorkspaces' | 'useSessionAccess' | 't' | 'runRowAction'
->) {
-  const pinned = useWorkspaces(snapshot => snapshot.pinnedSessionIds.includes(sessionId))
-  const archived = useWorkspaces(snapshot => snapshot.archivedSessionIds.includes(sessionId))
-  const mayPin = useSessionAccess(sessionId, pinned ? 'workspace/unpinSession' : 'workspace/pinSession')
-  const mayArchive = useSessionAccess(sessionId, archived ? 'workspace/unarchiveSession' : 'workspace/archiveSession')
-  const target: RowTarget = { kind: 'session', value: { sessionId, displayTitle } }
-  const Pin = pinned ? IconPinFillRegular : IconPinOutlineRegular
-  const Archive = archived ? IconUnarchiveOutlineRegular : IconArchiveOutlineRegular
-  return (
-    <>
-      {mayArchive && (
-        <Tooltip label={t(archived ? 'actions.unarchive' : 'actions.archive')} side="bottom" align="end" delayMs={500} portal>
-          <button type="button" className={css.iconButton}
-            aria-label={t(archived ? 'menu.unarchiveSession' : 'menu.archiveSession')}
-            onClick={() => { runRowAction(target, archived ? 'workspace.unarchive' : 'workspace.archive') }}>
-            <Archive size={14} />
-          </button>
-        </Tooltip>
-      )}
-      {mayPin && !archived && (
-        <Tooltip label={t(pinned ? 'actions.unpin' : 'actions.pin')} side="bottom" align="end" delayMs={500} portal>
-          <button type="button" className={clsx(css.iconButton, pinned && css.pinnedAction)}
-            aria-label={t(pinned ? 'menu.unpinSession' : 'menu.pinSession')}
-            onClick={() => { runRowAction(target, pinned ? 'workspace.unpin' : 'workspace.pin') }}>
-            <Pin size={14} />
-          </button>
-        </Tooltip>
-      )}
-    </>
-  )
+    // The old row can unmount before the native menu restores its trigger's focus.
+    useEffect(() => {
+      const previous = previousMenuMove.current
+      previousMenuMove.current = menuMove
+      const browser = browserRef.current
+      if (menuMove === undefined || menuMove === previous || browser === null || !enabled) return
+      const document = browser.ownerDocument
+      const oldFocus = document.activeElement
+      const frame = requestAnimationFrame(() => {
+        const focus = document.activeElement
+        if (focus !== document.body && focus !== oldFocus) return
+        const { id, to } = menuMove
+        const region = to === 'top' ? '[data-dsh-watched-sessions-area]' : '[data-sidebar-list-area]'
+        const row = browser.querySelector<HTMLElement>(`${region} [data-row-key="session:${CSS.escape(id)}"]`)
+        const workspace = owningGroupKey(workspaces, id)
+        const parentMenu = to === 'list' && browser.querySelector<HTMLElement>(
+          `[data-row-key="workspace:${CSS.escape(workspace)}"] button[data-context-menu-trigger]`,
+        )
+        const headerFallback = searchRoot.current?.querySelector('button') ?? wsPlusRef.current
+        const target = row ?? (parentMenu || undefined) ?? headerFallback
+        target?.focus()
+      })
+      return () => { cancelAnimationFrame(frame) }
+    }, [menuMove, enabled, workspaces])
+
+    return {
+      excluded, includes: id => ids.includes(id), drag: watchDrag,
+      listProps: { className: watchedReturnClass(watchDrag), ...returnDropHandlers(watchDrag) },
+      returnTarget: enabled && <WatchedReturnTarget drag={watchDrag} label={labelWatched} watchMode={watchModeEnabled} />,
+      content: <>
+          <span role="status" className={watchedCss.liveStatus}>
+            {menuMove && `${menuMove.title || t('session.untitled')}. ${labelWatched(menuMove.to === 'top' ? (watchModeEnabled ? 'watchWatched' : 'watched') : 'returned')}`}
+          </span>
+          {enabled && (
+            <WatchedArea
+              rows={watchedRows}
+              view={watchedView}
+              attention={watchedAttention}
+              onCycleView={watched.cycleView}
+              drag={watchDrag}
+              label={labelWatched}
+              currentId={watchedCurrentId}
+              watchMode={watchModeEnabled}
+              onOpen={open}
+              onRenameRequest={requestSessionRename}
+              renderSlot={renderRow}
+              renderFactorySlot={renderFactorySlot}
+              useContextMenu={useContextMenu}
+              useContextMenuOpener={useContextMenuOpener}
+              useSessionAccess={useSessionAccess}
+              home={home}
+              t={t}
+            />
+          )}
+      </>,
+    }
+  }
+  return { watched, watchMode, watchedDrafts, runtime, useSection }
 }

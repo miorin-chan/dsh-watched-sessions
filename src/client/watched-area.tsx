@@ -2,7 +2,7 @@ import { useId, type ComponentProps, type DragEvent, type ReactNode } from 'reac
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import clsx from 'clsx'
 import { HoverCardGroup, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-// @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5, src/client/rows/Rows.tsx: SessionNodeItem.
+// @deepseek-ai/dsh-client-ui-workspace 0.3.0-rc.4, src/client/rows/Rows.tsx: SessionNodeItem.
 import { SessionNodeItem } from '@deepseek-ai/dsh-client-ui-workspace/src/client/rows/Rows.tsx'
 import type { SessionNode } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
 import type { WatchDrag } from './drag'

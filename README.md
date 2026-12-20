@@ -22,9 +22,18 @@ Enable **Session workspace subtitle** and choose **In one list** to see the work
 Turning it off restores single-line rows.
 The **Watched** section stays unchanged.
 
+With **View archived chats** enabled, select an archived row or search result to read it in place.
+The list temporarily shows the archive you are reading even when other archives are hidden.
+Switching list providers can reset the search and scroll position.
+Saved preferences and watched sessions remain intact.
+
 Requires DeepSeek Harness `>=0.3.0-alpha.1 <0.3.1-0` on Desktop or Web.
-Enable **Watched sessions** in **List Modular Improvement Plan**, or run `pnpm install` in this directory
-and select it in **Plugins → Add plugin**.
+Enable **Watched sessions** in **List Modular Improvement Plan**,
+or select the built directory in **Plugins → Add plugin**.
+The shared list ships inside the plugin.
+
+To build from this workspace, run `pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile`
+and then `pnpm install --frozen-lockfile` from the plugin directory.
 
 ## Screenshots
 

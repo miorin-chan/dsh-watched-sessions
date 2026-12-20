@@ -6,45 +6,31 @@
 
 ## 侧栏集成
 
-插件通过 `sidebar.workspaces` 单实例插槽登记一个适配后的浏览区。
-原生浏览区登记的视图状态和操作仍由 DSH 提供，让普通排序、搜索快捷键和工作区菜单使用同一份状态。
+[客户端入口](../src/client/index.ts)调用 `@miorin/dsh-session-list` 的 `mountSessionList`，
+以 `watched` 身份在 `sidebar.workspaces` 登记优先级 −2 的浏览区。
+归档插件为 −1，原生列表为 0。登记顺序不影响结果。
+常驻插件停用时，归档列表能继续显示当前归档并重新定位，无需再次打开会话。
 
-### 侧栏搜索
-
-原生正文搜索始终调用原侧栏注入的 `searchSessions(query, signal)`，单独设 5 秒期限。
-每次搜索也通过 `ctx.get` 查找可选的客户端 `sessionTitleHistorySearch` 服务，
-若存在则并行调用 `searchHistory(query, signal, archive)`，传递 `unarchived`、
-`all` 或 `archived`，让服务在限制返回数量之前先按归档范围筛选旧标题。
-服务返回 `ready`（含会话 ID、已本地化摘要及 `hasMore`）、`timeout` 或 `unavailable`；调用方取消时由请求拒绝。
-服务缺失或不可用时只展示原有搜索。
-
-两路完成后各自发布结果。远端命中按到达顺序以会话 ID 合并，先显示的行不会被后来命中挤出结果上限。
-同一会话同时命中时，按旧标题、正文的顺序呈现两种摘要。
-原生派生逻辑仍优先显示本地匹配，并执行归档筛选和结果上限；两路 `hasMore` 均可触发原生的缩小查询提示。
-任一路超时均显示同一句提示，不取消另一路，也不显示「没有匹配」。
-搜索词或归档筛选变更、清空或卸载搜索视图时，取消原请求并忽略迟到结果。
-此实现只影响本插件适配的侧栏，不修改 DSH 核心或原生侧栏。
+原生工作区提供视图状态、选择器和命令。
+[共享列表接入说明](../../../packages/dsh-session-list/docs/README.md) 记录浏览区交接、
+自动定位、行内扩展、正文和旧标题搜索的约定。
+两个插件各自打入客户端代码和样式。
+修改共享库后重新构建两方，再在库目录运行 `npm run test:clients`。
 
 ### 常驻分区
 
 常驻列表按顺序保存会话 ID，普通视图在计算可见行时跳过这些 ID。
 普通排序继续使用完整的会话顺序，取消常驻后按该顺序归位。
-浏览区登记还通过 `ordinaryListScope` 发布普通列表排除的常驻 ID 与实时归档筛选状态，
-并在主视图选中常驻会话时清除普通工作区的当前目录高亮与自动展开，供侧栏其他列表统计对齐边界。
-归档会取消常驻。
+[分区接入](../src/client/browser.tsx)提供排除集、跨分区拖拽、菜单操作后的焦点恢复和计时显示。
+归档自动取消常驻。共享列表通过 `ordinaryListScope` 发布当前排除集、归档筛选和正在查看的归档编号，
+供「会话列表视图」计算计数和「需关注」范围。
+选中常驻会话时，普通列表取消对应工作区的高亮与自动展开。
 
-子插槽由原生登记持有。工作区的添加按钮打开原生选择器，再从中添加目录。
-会话操作通过 `contextMenus` 执行。
-浏览区适配器用 `sessionDraftIndicators` 在普通列表和常驻列表的行首显示铅笔。
-复用的会话行仍优先显示原生状态，空白行和归档行不显示铅笔。
-其他原生行插槽贡献仍由原生浏览区渲染，停用本插件即可恢复。
-
-[会话工作区副标题](../../dsh-session-workspace-label/README.zh.md)提供可选组件工厂
-`dsh-session-workspace-label.flat-workspace`。
-普通单列表调用该工厂时传入 `sessionId` 和 `surface`。
-`trailing` 在标题下方显示工作区名，`hover` 在悬停卡片中显示全名。
-停用副标题后，普通会话恢复单行。两处显示均独立于「会话列表视图」。
-分组视图和常驻分区不调用该工厂，常驻分区的行尾和悬停卡片继续独立处理计时。
+工作区添加按钮打开原生选择器，会话菜单通过 `contextMenus` 执行。
+草稿铅笔、计划任务标记、置顶和归档等操作来自原生行扩展，优先显示原生状态点。
+`sessionDraftIndicators` 为「需关注」提供草稿 ID。
+[会话工作区副标题](../../dsh-session-workspace-label/README.zh.md)只在普通单列表和相应的悬停卡片中显示。
+开启计时时，在常驻行的行尾和悬停卡片中追加计时组件，保留已有扩展。
 
 ## 「你在被做成表」彩蛋模式
 
@@ -98,14 +84,14 @@
 
 ### 上游来源
 
-以下组件固定到 `@deepseek-ai/dsh-client-ui-workspace@0.2.2-rc.5`，
-遵循随包分发的 [MIT 许可](../LICENSE.deepseek-harness)。
+当前构建使用 `@deepseek-ai/dsh-client-ui-workspace@0.3.0-rc.4`，
+随包保留[共享库许可](../LICENSE.dsh-session-list)和 [DeepSeek 许可](../LICENSE.deepseek-harness)。
 
 | 位置 | 上游源码和符号 |
 | --- | --- |
-| [浏览区](../src/client/upstream/WorkspaceBrowser.tsx) | `src/client/rows/WorkspaceBrowser.tsx` 的 `WorkspaceBrowser`、`SessionTree`、`FlatList` 和搜索视图。`src/client/tree.ts` 提供分组、过滤和排序。`src/client/stores.ts` 提供平铺排序键。 |
-| [常驻分区](../src/client/watched-area.tsx) | `src/client/rows/Rows.tsx` 的 `SessionNodeItem`，`src/client/rows/WorkspaceBrowser.module.css` 的 `sessionOverflowButton` 与分区标题样式，`@deepseek-ai/dsh-client-ui-primitives` 的 `DisclosureRow`、`SearchBlock` 标题样式及 `IconTriangleRightFillRegular` 图形。 |
-| [原生行操作](../src/client/browser.tsx) | `src/client/session-actions/PinSession.tsx` 和 `ArchiveSession.tsx` 的悬停按钮样式。菜单动作由宿主执行。 |
+| [浏览区](../../../packages/dsh-session-list/src/WorkspaceBrowser.tsx) | 共享库维护普通列表、分组、搜索和排序逻辑，沿用宿主行、菜单和对话框。 |
+| [常驻分区](../src/client/watched-area.tsx) | `src/client/rows/Rows.tsx` 的 `SessionNodeItem`。标题与图形沿用 `@deepseek-ai/dsh-client-ui-primitives@0.2.2-rc.5` 的 `DisclosureRow`、`SearchBlock` 和 `IconTriangleRightFillRegular`。 |
+| [常驻行](../src/client/browser.tsx) | `src/client/tree.ts` 的 `deriveFlat`、`owningGroupKey` 和 `src/client/rows/Rows.module.css` 中的时间样式。 |
 
 本工作区的 `@miorin/dsh-workspace-list-toggle` 提交 `b557d14` 提供 [需关注判据](../src/client/attention.ts)
 和 [草稿服务连接](../src/client/drafts.ts)；标题栏布局与样式对齐 `@miorin/dsh-background-jobs-sidebar`。

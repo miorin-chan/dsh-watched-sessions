@@ -26,7 +26,7 @@ interface WatchedSnapshot {
 
 export function canWatch(list: SessionListState, archived: readonly SessionId[], id: SessionId): boolean {
   const session = list.byId[id]
-  return session?.id === id && !session.blank && session.origin !== 'subagent' && !archived.includes(id)
+  return session?.id === id && !session.blank && session.origin !== 'subagent' && session.origin !== 'side' && !archived.includes(id)
 }
 
 export function visibleWatchedIds(list: SessionListState, archived: readonly SessionId[], ids: readonly SessionId[]) {

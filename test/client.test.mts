@@ -50,7 +50,7 @@ const {
   updateSearchLanes,
   WATCH_MODE_STORAGE_KEY,
   WatchedArea,
-  WatchedBrowser,
+  renderWatchedRow,
   WatchedReturnTarget,
   WatchModeOverlay,
 } = plugin.__test
@@ -144,6 +144,7 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
       },
     },
     slots: {
+      spec: name => bySlot().find(entry => entry.children?.[name])?.children[name],
       entries: (slotName = 'sidebar.workspaces') => bySlot(slotName),
       entriesOfSlot: (slotName = 'sidebar.workspaces') =>
         bySlot(slotName).toSorted((a, b) => (a.options?.priority ?? 0) - (b.options?.priority ?? 0)).slice(0, 1),
@@ -213,16 +214,17 @@ test('menu reordering skips unavailable sessions and keeps focus notices out of 
   assert.equal(createWatched(storage).getSnapshot().menuMove, undefined)
 })
 
-test('ignores missing, blank, subagent, and archived sessions when offering to watch', () => {
+test('ignores missing, blank, subagent, side and archived sessions when offering to watch', () => {
   const byId = {
     alpha: session('alpha'),
     blank: session('blank', { blank: true }),
     child: session('child', { origin: 'subagent' }),
+    side: session('side', { origin: 'side' }),
     archived: session('archived'),
   }
   const list = { byId }
   assert.equal(canWatch(list, ['archived'], 'alpha'), true)
-  for (const id of ['missing', 'blank', 'child', 'archived']) {
+  for (const id of ['missing', 'blank', 'child', 'side', 'archived']) {
     assert.equal(canWatch(list, ['archived'], id), false, id)
   }
 })
@@ -246,7 +248,7 @@ test('exposes an optional read-only summary with eligible IDs and live watch mod
   const changes = []
   const stop = watchedSummary.subscribe(() => changes.push(watchedSummary.getSnapshot()))
   try {
-    f.ctx.slots.entriesOfSlot()[0].inject().hooks.watched.cycleView()
+    f.ctx.slots.entriesOfSlot()[0].inject().section.watched.cycleView()
     assert.equal(watchedSummary.getSnapshot(), initial)
     watchMode.setEnabled(true)
     assert.deepEqual(changes.at(-1), { ids: ['beta', 'alpha'], watchMode: true })
@@ -281,7 +283,8 @@ test('waits for the native browser and shares its view store and menu actions', 
     assert.notEqual(replacement, f.native)
     assert.equal(replacement.store, f.native.store)
     assert.deepEqual(replacement.inject().hooks.shortcuts, f.native.inject().hooks.shortcuts)
-    assert.equal(replacement.inject().hooks.watchMode.getSnapshot(), false)
+    assert.equal(replacement.options.priority, -2)
+    assert.equal(replacement.inject().section.watchMode.getSnapshot(), false)
     f.changed()
     assert.equal(f.bySlot('sidebar.workspaces').length, 2)
     const action = f.menu.get('dsh-watched-sessions.toggle')
@@ -296,7 +299,7 @@ test('waits for the native browser and shares its view store and menu actions', 
     // Storage event turning on watch mode swaps context-menu action labels immediately.
     storeData.set(WATCH_MODE_STORAGE_KEY, 'true')
     listeners.get('storage')({ key: WATCH_MODE_STORAGE_KEY })
-    assert.equal(replacement.inject().hooks.watchMode.getSnapshot(), true)
+    assert.equal(replacement.inject().section.watchMode.getSnapshot(), true)
     assert.equal(action.resolve(alpha)[0].label, 'watchUnwatch')
     assert.equal(action.resolve(beta)[0].label, 'watchWatch')
     storeData.set(WATCH_MODE_STORAGE_KEY, 'false')
@@ -610,7 +613,7 @@ test('samples the default at apply and keeps the page view through storage event
     listeners.get('storage')({ key: DEFAULT_VIEW_KEY })
     f.entries.push(f.native)
     f.changed()
-    const watched = f.ctx.slots.entriesOfSlot()[0].inject().hooks.watched
+    const watched = f.ctx.slots.entriesOfSlot()[0].inject().section.watched
     assert.equal(watched.getSnapshot().view, 'collapsed')
     assert.equal(watched.defaultView.getSnapshot(), 'attention')
     watched.cycleView()
@@ -620,7 +623,7 @@ test('samples the default at apply and keeps the page view through storage event
     assert.equal(f.bySlot().length, 0)
     f.entries.push(f.native)
     f.changed()
-    const remounted = f.ctx.slots.entriesOfSlot()[0].inject().hooks.watched
+    const remounted = f.ctx.slots.entriesOfSlot()[0].inject().section.watched
     assert.equal(remounted.getSnapshot().view, 'attention')
     remounted.watch('beta', 'Beta')
     assert.equal(remounted.getSnapshot().view, 'all')
@@ -706,7 +709,7 @@ test('passes the optional draft service to the browser and releases it', () => {
   const f = fixture()
   plugin.apply(f.ctx)
   try {
-    const drafts = f.ctx.slots.entriesOfSlot()[0].inject().hooks.watchedDrafts
+    const drafts = f.ctx.slots.entriesOfSlot()[0].inject().section.watchedDrafts
     assert.deepEqual([...drafts.getSnapshot()], [])
     const [{ names, apply }] = f.injections
     assert.deepEqual(names, ['sessionDraftIndicators'])
@@ -1042,7 +1045,7 @@ test('resets failed/in-flight runtime requests on connection/reset and supports 
   plugin.apply(f.ctx)
   try {
     const replacement = f.ctx.slots.entriesOfSlot()[0]
-    const rt = replacement.inject().runtime
+    const rt = replacement.inject().section.runtime
     const stop = rt.track('alpha', '1:0:0', false)
     await t.waitFor(() => assert.deepEqual(rt.getEntry('alpha'), { status: 'error' }))
     assert.equal(transportRequests.at(-1), 'api/watched-sessions/runtime?id=alpha')
@@ -1221,7 +1224,7 @@ test('the shared detail panel saves only the next view and reports failed writes
   const f = fixture()
   uiPlugin.apply(f.ctx)
   t.after(() => f.stop())
-  const { watched, watchMode } = f.ctx.slots.entriesOfSlot()[0].inject().hooks
+  const { watched, watchMode } = f.ctx.slots.entriesOfSlot()[0].inject().section
   const [config] = f.bySlot('plugins.bundle.config')
   const dictionaries = f.labels.get(config.locale)
   const render = (locale = 'zh', view = 'page') => expandNode(config.component({
@@ -1276,91 +1279,33 @@ test('the shared detail panel saves only the next view and reports failed writes
   assert.equal(control(render()).value, 'attention')
 })
 
-test('scopes runtime slots to watched rows', async t => {
-  const react = { ...require('react'), useCallback: (fn: unknown) => fn }
-  const uiPlugin = registration.factory((name: string) => {
-    if (name === 'react') return react
-    if (isPrimitives(name)) return { IconEditOutlineRegular: () => ({ type: 'svg' }) }
-    return require(name)
-  })
-
-  const runtime = uiPlugin.__test.createRuntimeClient()
+test('watched timers compose with host extensions and never replace marks, actions or hover information', () => {
+  const runtime = createRuntimeClient()
   try {
-    const draftIds = new Set(['alpha'])
-    const useWatchedDrafts = (select: (ids: ReadonlySet<string>) => boolean) => select(draftIds)
-    const browserProps = {
-      useWatchedDrafts,
-      runRowAction: () => {},
-      runtime,
-      t: (k: string) => k,
-      labelWatched: (k: string) => k,
-      useSessionAccess: () => false,
-      useSessionStatus: () => undefined,
-      useSessions: () => undefined,
-      useWorkspaces: () => false,
-    }
-    function rowSlots(groupBy: 'workspace' | 'workspace-tree' | 'flat', watchMode: boolean, subtitleEnabled = true) {
-      const tree = uiPlugin.__test.WatchedBrowser({
-        ...browserProps,
-        useStore: select => select({ groupBy }),
-        useWatchMode: select => select(watchMode),
-        renderFactorySlot(name, props) {
-          assert.equal(groupBy, 'flat', 'grouped rows must not request a subtitle')
-          assert.equal(name, 'dsh-session-workspace-label.flat-workspace')
-          assert.equal(props.sessionId, 'beta', 'only the ordinary session requests a subtitle')
-          return subtitleEnabled ? props : null
-        },
-      })
-      const browser = findElement(tree, element => element.props?.renderWatchedSlot !== undefined)
-      assert.ok(browser?.props)
-      type RenderRow = (name: string, owner: Record<string, unknown>) => ElementNode | null
-      return browser.props as { renderSlot: RenderRow; renderWatchedSlot: RenderRow }
-    }
-    const { renderSlot, renderWatchedSlot } = rowSlots('workspace', true)
-
-    // Both lists show a draft only on the row that owns it. Clearing it removes the marker.
-    for (const render of [renderSlot, renderWatchedSlot]) {
-      const draft = (sessionId: string) => expandNode(render('sidebar.session.row.leading', { sessionId }), () => true)
-      assert.equal(draft('alpha')?.props?.['aria-label'], 'unsentDraft')
-      assert.equal(draft('beta'), null)
-      draftIds.delete('alpha')
-      assert.equal(draft('alpha'), null)
-      draftIds.add('alpha')
-    }
-
-    // Regular list rows never get runtime trailing/hover slots, even in watch mode.
-    assert.ok(renderSlot('sidebar.workspaces.session.row.action', { sessionId: 'alpha', displayTitle: 'Alpha' }))
-    assert.equal(renderSlot('sidebar.session.row.trailing', { sessionId: 'alpha' }), null)
-    assert.equal(renderSlot('sidebar.session.row.hover', { sessionId: 'alpha' }), null)
-
-    // Watched rows get actions plus runtime trailing and hover badges in watch mode.
-    assert.ok(renderWatchedSlot('sidebar.workspaces.session.row.action', { sessionId: 'alpha', displayTitle: 'Alpha' }))
-    const trailing = renderWatchedSlot('sidebar.session.row.trailing', { sessionId: 'alpha' })
-    const hover = renderWatchedSlot('sidebar.session.row.hover', { sessionId: 'alpha' })
-    assert.equal(trailing?.props?.sessionId, 'alpha')
-    assert.equal(hover?.props?.sessionId, 'alpha')
-
-    await t.test('only ordinary flat rows request Session workspace subtitle, independently of watch mode', () => {
-      const grouped = rowSlots('workspace-tree', false)
-      const ordinary = { sessionId: 'beta' }
-      const watched = { sessionId: 'alpha' }
-      for (const watchMode of [false, true]) {
-        const flat = rowSlots('flat', watchMode)
-        const absent = rowSlots('flat', watchMode, false)
-        assert.ok(flat.renderWatchedSlot('sidebar.session.row.leading', watched))
-        for (const surface of ['trailing', 'hover']) {
-          const slot = `sidebar.session.row.${surface}`
-          assert.equal(grouped.renderSlot(slot, ordinary), null)
-          assert.deepEqual(flat.renderSlot(slot, ordinary), { ...ordinary, surface })
-          assert.equal(absent.renderSlot(slot, ordinary), null)
-          for (const rows of [flat, absent]) {
-            const mark = rows.renderWatchedSlot(slot, watched)
-            if (watchMode) assert.equal(mark?.props?.runtime, runtime)
-            else assert.equal(mark, null)
-          }
+    const owner = { sessionId: 'alpha', displayTitle: 'Alpha' }
+    const mark = { type: 'host extension' }
+    const names = ['sidebar.session.row.leading', 'sidebar.workspaces.session.row.action',
+      'sidebar.session.row.trailing', 'sidebar.session.row.hover']
+    for (const enabled of [true, false]) {
+      const calls = []
+      const render = renderWatchedRow({
+        renderSlot(name, props) { calls.push(name); assert.equal(props, owner); return mark },
+        useSessions() { throw Error('renderer must not load session history') },
+        useSessionStatus() { throw Error('renderer must not load session status') },
+      }, runtime, key => key, enabled)
+      for (const name of names) {
+        const element = render(name, owner)
+        if (!enabled || name.endsWith('leading') || name.endsWith('action')) {
+          assert.equal(element, mark)
+        } else {
+          const [existing, badge] = element.props.children
+          assert.equal(existing, mark)
+          assert.equal(badge.props.runtime, runtime)
+          assert.equal(badge.props.sessionId, owner.sessionId)
         }
       }
-    })
+      assert.deepEqual(calls, names)
+    }
   } finally {
     runtime.dispose()
   }
@@ -1371,17 +1316,17 @@ test('publishes deduplicated ordinary list scope, resets on teardown, and clears
   assert.equal(scope.getSnapshot(), undefined)
   let notifications = 0
   const stopScope = scope.subscribe(() => { notifications += 1 })
-  const first = { excludedIds: new Set(['alpha', 'beta']), archiveFilter: 'default' as const }
+  const first = { excludedIds: new Set(['alpha', 'beta']), archiveFilter: 'default' as const, viewingArchiveId: null }
   scope.publish(first)
   assert.equal(scope.getSnapshot(), first)
   assert.equal(notifications, 1)
 
   // Reordered equal Set with identical archiveFilter preserves identity and skips notification.
-  scope.publish({ excludedIds: new Set(['beta', 'alpha']), archiveFilter: 'default' })
+  scope.publish({ ...first, excludedIds: new Set(['beta', 'alpha']) })
   assert.equal(scope.getSnapshot(), first)
   assert.equal(notifications, 1)
 
-  scope.publish({ excludedIds: new Set(['beta', 'alpha']), archiveFilter: 'only' })
+  scope.publish({ ...first, archiveFilter: 'only' })
   assert.equal(notifications, 2)
   assert.equal(scope.getSnapshot()?.archiveFilter, 'only')
 
@@ -1392,7 +1337,7 @@ test('publishes deduplicated ordinary list scope, resets on teardown, and clears
   scope.publish(first)
   assert.equal(notifications, 3)
 
-  // mountBrowser exposes ordinaryListScope on the replacement slot and clears it on unload.
+  // mountSessionList exposes ordinaryListScope on the replacement slot and clears it on unload.
   storeData.clear()
   const f = fixture()
   plugin.apply(f.ctx)

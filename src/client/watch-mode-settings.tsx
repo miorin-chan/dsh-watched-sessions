@@ -3,7 +3,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { PropsHooks, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
 import { useId, useState, useSyncExternalStore } from 'react'
-// @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5, src/client/rows/Rows.module.css: rowResting, timestamp, time, hoverContent, hoverTime.
+// @deepseek-ai/dsh-client-ui-workspace 0.3.0-rc.4, src/client/rows/Rows.module.css: rowResting, timestamp, time, hoverContent, hoverTime.
 import rowsCss from '@deepseek-ai/dsh-client-ui-workspace/src/client/rows/Rows.module.css'
 import type { WatchedTranslate } from './labels'
 import { WATCH_PLUGIN_ICON_DATA_URI, type WatchMode } from './watch-mode'
