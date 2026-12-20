@@ -15,15 +15,16 @@
 [共享列表接入说明](../../../packages/dsh-session-list/docs/README.md) 记录浏览区交接、
 自动定位、行内扩展、正文和旧标题搜索的约定。
 两个插件各自打入客户端代码和样式。
-修改共享库后重新构建两方，再在库目录运行 `npm run test:clients`。
+修改共享库后按[联动检查步骤](../../../packages/dsh-session-list/docs/README.md#构建与升级检查)构建相关插件，
+再在库目录运行 `npm run test:clients`。
 
 ### 常驻分区
 
 常驻列表按顺序保存会话 ID，普通视图在计算可见行时跳过这些 ID。
 普通排序继续使用完整的会话顺序，取消常驻后按该顺序归位。
 [分区接入](../src/client/browser.tsx)提供排除集、跨分区拖拽、菜单操作后的焦点恢复和计时显示。
-归档自动取消常驻。共享列表通过 `ordinaryListScope` 发布当前排除集、归档筛选和正在查看的归档编号，
-供「会话列表视图」计算计数和「需关注」范围。
+归档自动取消常驻。共享列表通过 `ordinaryListScope` 发布分组方式、当前排除集、归档筛选和正在查看的归档编号，
+供「会话列表视图」计算计数和「需关注」范围，工作区标题标签也能同步分组方式。
 选中常驻会话时，普通列表取消对应工作区的高亮与自动展开。
 
 工作区添加按钮打开原生选择器，会话菜单通过 `contextMenus` 执行。
@@ -58,6 +59,7 @@
 [会话草稿插件](../../dsh-session-draft/docs/README.md) 启用时，可选的 `sessionDraftIndicators` 服务提供草稿 ID。
 
 独立插件和聚合包共用 `plugins.bundle.config` 中的「默认视图」设置。
+`@miorin/dsh-session-list/preferences` 提供常驻区与普通列表共用的三态切换顺序，每个区域分别保存默认视图。
 客户端在 `apply` 中调用 `createWatched`，从 `localStorage` 的 `dsh.watched-sessions.default-view.v1` 读取 `all`、
 `collapsed` 或 `attention` 作为分区初始视图。
 缺少该键、读取失败或值无效时回退到 `all`。
@@ -93,7 +95,8 @@
 | [常驻分区](../src/client/watched-area.tsx) | `src/client/rows/Rows.tsx` 的 `SessionNodeItem`。标题与图形沿用 `@deepseek-ai/dsh-client-ui-primitives@0.2.2-rc.5` 的 `DisclosureRow`、`SearchBlock` 和 `IconTriangleRightFillRegular`。 |
 | [常驻行](../src/client/browser.tsx) | `src/client/tree.ts` 的 `deriveFlat`、`owningGroupKey` 和 `src/client/rows/Rows.module.css` 中的时间样式。 |
 
-本工作区的 `@miorin/dsh-workspace-list-toggle` 提交 `b557d14` 提供 [需关注判据](../src/client/attention.ts)
-和 [草稿服务连接](../src/client/drafts.ts)；标题栏布局与样式对齐 `@miorin/dsh-background-jobs-sidebar`。
+`@miorin/dsh-session-list` 统一维护[需关注判据](../../../packages/dsh-session-list/src/attention.ts)
+和[草稿服务连接](../../../packages/dsh-session-list/src/drafts.ts)。
+标题栏布局与样式对齐 `@miorin/dsh-background-jobs-sidebar`。
 
 [第三方依赖许可](../LICENSE.clsx)随构建产物一并打包。

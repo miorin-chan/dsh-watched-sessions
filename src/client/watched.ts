@@ -1,5 +1,7 @@
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { isListedSession } from '@miorin/dsh-session-list/catalog'
+import { NEXT_LIST_VIEW, isListView, type ListView } from '@miorin/dsh-session-list/preferences'
 import { createPreference, type PreferenceStorage } from './preference'
 
 export const STORAGE_KEY = 'dsh.watched-sessions.v1'
@@ -7,10 +9,7 @@ export const DEFAULT_VIEW_STORAGE_KEY = 'dsh.watched-sessions.default-view.v1'
 
 export type WatchLanding = { id: SessionId; half: 'before' | 'after' }
 
-/** The section header cycles all → collapsed → attention, like the session list toggle. */
-export const NEXT_VIEW = { all: 'collapsed', collapsed: 'attention', attention: 'all' } as const
-
-export type WatchedView = keyof typeof NEXT_VIEW
+export type WatchedView = ListView
 
 export interface MenuMove {
   id: SessionId
@@ -26,7 +25,7 @@ interface WatchedSnapshot {
 
 export function canWatch(list: SessionListState, archived: readonly SessionId[], id: SessionId): boolean {
   const session = list.byId[id]
-  return session?.id === id && !session.blank && session.origin !== 'subagent' && session.origin !== 'side' && !archived.includes(id)
+  return session?.id === id && isListedSession(session) && !archived.includes(id)
 }
 
 export function visibleWatchedIds(list: SessionListState, archived: readonly SessionId[], ids: readonly SessionId[]) {
@@ -65,7 +64,7 @@ function decodeIds(value: string | null): readonly SessionId[] {
 /** Sample the default once per apply. Later preference changes leave the live section alone. */
 export function createWatched(storage: PreferenceStorage) {
   const defaultView = createPreference<WatchedView>(storage, DEFAULT_VIEW_STORAGE_KEY,
-    value => value === 'collapsed' || value === 'attention' ? value : 'all', 'keep')
+    value => isListView(value) ? value : 'all', 'keep')
   let snapshot: WatchedSnapshot = { ids: [], view: defaultView.getSnapshot() }
   const listeners = new Set<() => void>()
 
@@ -112,7 +111,7 @@ export function createWatched(storage: PreferenceStorage) {
       return () => { listeners.delete(listener) }
     },
     sync() { publish({ ...snapshot, ids: read() }) },
-    cycleView() { publish({ ...snapshot, view: NEXT_VIEW[snapshot.view] }) },
+    cycleView() { publish({ ...snapshot, view: NEXT_LIST_VIEW[snapshot.view] }) },
     watch(id: SessionId, title: string) {
       update(current => current.includes(id) ? current : [...current, id], { id, title, to: 'top' })
     },
