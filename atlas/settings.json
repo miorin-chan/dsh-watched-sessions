@@ -1,10 +1,14 @@
 {
   "version": 1,
   "owner": "@miorin/dsh-watched-sessions",
+  "preferences": [
+    { "id": "view", "scope": "device", "values": ["all", "collapsed", "attention"] }
+  ],
   "items": [
     {
       "id": "enabled",
       "control": "switch",
+      "group": "@miorin/dsh-atlas-profile#find",
       "title": {
         "de": "Beobachtete Sitzungen",
         "en": "Watched sessions",
@@ -43,6 +47,75 @@
             "zh": "关闭"
           },
           "target": { "enabled": false }
+        }
+      ]
+    },
+    {
+      "id": "default-view",
+      "control": "choice",
+      "group": "@miorin/dsh-atlas-profile#find",
+      "title": {
+        "de": "Standardansicht für beobachtete Sitzungen",
+        "en": "Default view for watched sessions",
+        "es": "Vista predeterminada de las sesiones vigiladas",
+        "fr": "Vue par défaut des sessions suivies",
+        "ja": "ウォッチ中のセッション一覧の既定の表示",
+        "pt": "Visualização padrão das sessões acompanhadas",
+        "ru": "Вид списка отслеживаемых сессий по умолчанию",
+        "zh": "常驻列表默认视图"
+      },
+      "description": {
+        "de": "Gilt, wenn du die Seite das nächste Mal öffnest oder neu lädst.",
+        "en": "Takes effect the next time you open or reload the page.",
+        "es": "Se aplicará la próxima vez que abras o recargues la página.",
+        "fr": "S’applique à la prochaine ouverture ou actualisation de la page.",
+        "ja": "次にページを開くか再読み込みしたときに反映されます。",
+        "pt": "Entra em vigor na próxima vez que você abrir ou recarregar a página.",
+        "ru": "Вступит в силу при следующем открытии или обновлении страницы.",
+        "zh": "下次打开或刷新页面时生效。"
+      },
+      "options": [
+        {
+          "id": "all",
+          "label": {
+            "de": "Alle",
+            "en": "All",
+            "es": "Todas",
+            "fr": "Toutes",
+            "ja": "すべて",
+            "pt": "Todas",
+            "ru": "Все",
+            "zh": "全部"
+          },
+          "target": { "view": "all" }
+        },
+        {
+          "id": "collapsed",
+          "label": {
+            "de": "Eingeklappt",
+            "en": "Collapsed",
+            "es": "Contraída",
+            "fr": "Repliée",
+            "ja": "折りたたみ",
+            "pt": "Recolhida",
+            "ru": "Свёрнут",
+            "zh": "收起"
+          },
+          "target": { "view": "collapsed" }
+        },
+        {
+          "id": "attention",
+          "label": {
+            "de": "Handlungsbedarf",
+            "en": "Needs attention",
+            "es": "Requieren atención",
+            "fr": "À suivre",
+            "ja": "要確認",
+            "pt": "Exigem atenção",
+            "ru": "Требуют внимания",
+            "zh": "需关注"
+          },
+          "target": { "view": "attention" }
         }
       ]
     }

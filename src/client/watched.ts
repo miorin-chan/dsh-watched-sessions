@@ -61,12 +61,60 @@ function decodeIds(value: string | null): readonly SessionId[] {
   return []
 }
 
+type SavedView =
+  | { state: 'explicit'; value: WatchedView }
+  | { state: 'inherited'; value: 'all' }
+  | { state: 'unavailable'; reason: 'storage' | 'invalid' | 'inactive' }
+
+function sameSavedView(a: SavedView, b: SavedView): boolean {
+  if (a.state !== b.state) return false
+  return a.state === 'unavailable' ? b.state === 'unavailable' && a.reason === b.reason : b.state !== 'unavailable' && a.value === b.value
+}
+
 /** Sample the default once per apply. Later preference changes leave the live section alone. */
 export function createWatched(storage: PreferenceStorage) {
-  const defaultView = createPreference<WatchedView>(storage, DEFAULT_VIEW_STORAGE_KEY,
+  const viewStorage = storage
+  function readSavedView(): SavedView {
+    try {
+      const raw = viewStorage?.getItem(DEFAULT_VIEW_STORAGE_KEY)
+      if (raw === null) return { state: 'inherited', value: 'all' }
+      if (isListView(raw)) return { state: 'explicit', value: raw }
+      return { state: 'unavailable', reason: raw === undefined ? 'storage' : 'invalid' }
+    } catch {
+      return { state: 'unavailable', reason: 'storage' }
+    }
+  }
+
+  const baseDefaultView = createPreference<WatchedView>(viewStorage, DEFAULT_VIEW_STORAGE_KEY,
     value => isListView(value) ? value : 'all', 'keep')
-  let snapshot: WatchedSnapshot = { ids: [], view: defaultView.getSnapshot() }
+  let savedView = readSavedView()
+  let active = true
+  let snapshot: WatchedSnapshot = { ids: [], view: baseDefaultView.getSnapshot() }
   const listeners = new Set<() => void>()
+  const viewListeners = new Set<() => void>()
+
+  function notifySavedView(next = readSavedView()): void {
+    if (sameSavedView(next, savedView)) return
+    savedView = next
+    for (const notify of [...viewListeners]) {
+      if (!viewListeners.has(notify)) continue
+      try { notify() } catch { /* A detached consumer cannot cancel a confirmed save. */ }
+    }
+  }
+
+  const defaultView = {
+    getSnapshot: baseDefaultView.getSnapshot,
+    subscribe: baseDefaultView.subscribe,
+    set(next: WatchedView): boolean {
+      const ok = baseDefaultView.set(next)
+      if (ok) notifySavedView()
+      return ok
+    },
+    sync() {
+      baseDefaultView.sync()
+      notifySavedView()
+    },
+  }
 
   function read(): readonly SessionId[] {
     try {
@@ -105,6 +153,35 @@ export function createWatched(storage: PreferenceStorage) {
   snapshot.ids = read()
   return {
     defaultView,
+    view: {
+      read(): SavedView {
+        return active ? readSavedView() : { state: 'unavailable', reason: 'inactive' }
+      },
+      write(next: WatchedView): void {
+        if (!active) throw Error('Inactive view')
+        if (!isListView(next)) throw Error('Invalid view')
+        const before = readSavedView()
+        if (before.state === 'unavailable') throw Error('View unavailable')
+        if (before.state !== 'explicit' || before.value !== next) {
+          if (!viewStorage) throw Error('View write failed')
+          try { viewStorage.setItem(DEFAULT_VIEW_STORAGE_KEY, next) } catch { throw Error('View write failed') }
+        }
+        const after = readSavedView()
+        if (!active || after.state !== 'explicit' || after.value !== next) throw Error('View write unverified')
+        baseDefaultView.sync()
+        notifySavedView(after)
+        publish({ ...snapshot, view: next })
+      },
+      subscribe(notify: () => void) {
+        if (!active) throw Error('Inactive view')
+        viewListeners.add(notify)
+        return () => { viewListeners.delete(notify) }
+      },
+    },
+    dispose() {
+      active = false
+      viewListeners.clear()
+    },
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener)

@@ -79,6 +79,9 @@
 设置面板只有在写入成功后才更新选中项，失败时在行下显示本地化错误。
 其他标签页改动默认视图时，`storage` 事件也只同步设置项。
 常驻会话 ID、表会话开关和普通列表视图各用独立的存储键。
+[Atlas 静态声明](../atlas/settings.json)将插件开关 `enabled` 与设备偏好 `default-view` 分开，
+客户端运行时以 `atlas:@miorin/dsh-watched-sessions#default-view` 提供 `version: 1` 服务（`view`），
+区分 `explicit`、`inherited`（`all`）与 `unavailable`，写后回读并立即切换当前页面视图，停用时释放订阅。
 
 当前视图保留在本次 `apply` 创建的状态中，侧栏重新挂载时继续使用。
 点击标题只切换当前视图。新增常驻会话时，当前视图回到「全部」，避免刚放下的会话被收起或过滤。

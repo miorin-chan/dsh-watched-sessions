@@ -37,8 +37,9 @@ const OVERLAY_SLOT = 'shell.overlay'
 
 declare const __WATCHED_STYLES__: string
 
-function readableStorage(): Storage | undefined {
-  try { return window.localStorage } catch { return undefined }
+const liveStorage = {
+  getItem: (key: string) => window.localStorage.getItem(key),
+  setItem: (key: string, value: string) => { window.localStorage.setItem(key, value) },
 }
 
 function mountMenu(ctx: Context, watched: Watched, watchMode: WatchMode) {
@@ -75,14 +76,15 @@ function mountMenu(ctx: Context, watched: Watched, watchMode: WatchMode) {
 export const inject = ['locale', 'slots', 'contextMenus', 'workspaces', 'sessions', 'uiWorkspace']
 
 export function apply(ctx: Context): void {
-  const storage = readableStorage()
-  const watched = createWatched(storage)
-  const watchMode = createWatchMode(storage)
+  const watched = createWatched(liveStorage)
+  const watchMode = createWatchMode(liveStorage)
   const drafts = connectDrafts(ctx)
   const runtime = createRuntimeClient()
   const workspaceT = ctx.locale.bind('workspace')
   const dialog = getOverlayManager().register(NS)
 
+  ctx.effect(() => () => { watched.dispose() }, `${NS}: atlas`)
+  ctx.provide(`atlas:${BUNDLE}#default-view`, { version: 1, view: watched.view })
   ctx.effect(() => () => { dialog.dispose() }, `${NS}: dialog`)
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
   ctx.effect(() => {

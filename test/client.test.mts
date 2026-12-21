@@ -111,6 +111,10 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
   }
   const bySlot = (slotName = 'sidebar.workspaces') => entries.filter(entry => (entry.options?.name ?? entry.name) === slotName)
   const ctx = {
+    provide(name: string, service: unknown) {
+      services.set(name, service)
+      effects.push(() => { if (services.get(name) === service) services.delete(name) })
+    },
     inject(names, apply) { injections.push({ names, apply }) },
     get: (name: string) => services.get(name),
     on(eventName: string, listener: () => void) {
@@ -1488,4 +1492,60 @@ test('publishes deduplicated ordinary list scope, resets on teardown, and clears
   }
   assert.equal(needsAttention('watched-pin', attentionCtx), true)
   assert.equal(needsAttention('watched-pin', { ...attentionCtx, pinned: new Set(), current: 'watched-pin' }), true)
+})
+
+test('Atlas device view distinguishes inherited all from explicit, switches live view on write, and releases on unload', () => {
+  storeData.clear()
+  const decl = JSON.parse(readFileSync(new URL('../atlas/settings.json', import.meta.url), 'utf8'))
+  assert.deepEqual(decl.preferences, [{ id: 'view', scope: 'device', values: ['all', 'collapsed', 'attention'] }])
+  assert.deepEqual(decl.items.map((i: { id: string; control: string }) => [i.id, i.control]), [
+    ['enabled', 'switch'], ['default-view', 'choice'],
+  ])
+  const f = fixture()
+  plugin.apply(f.ctx)
+  const key = 'atlas:@miorin/dsh-watched-sessions#default-view'
+  const svc = f.services.get(key) as { version: number; view: { read(): any; write(v: any): void; subscribe(fn: () => void): () => void } }
+  assert.equal(svc?.version, 1)
+  assert.deepEqual(svc.view.read(), { state: 'inherited', value: 'all' })
+
+  const events: any[] = []
+  const unsub = svc.view.subscribe(() => events.push(svc.view.read()))
+  // Explicit 'all' notifies Atlas subscribers; same-origin removal restores inherited 'all'.
+  svc.view.write('all')
+  assert.equal(storeData.get(DEFAULT_VIEW_KEY), 'all')
+  storeData.delete(DEFAULT_VIEW_KEY)
+  listeners.get('storage')?.({ key: DEFAULT_VIEW_KEY })
+  // Explicit 'collapsed' writes without touching session-list-toggle key.
+  svc.view.write('collapsed')
+  assert.equal(storeData.get(DEFAULT_VIEW_KEY), 'collapsed')
+  assert.equal(storeData.get(LIST_VIEW_KEY), undefined)
+  assert.deepEqual(events, [
+    { state: 'explicit', value: 'all' },
+    { state: 'inherited', value: 'all' },
+    { state: 'explicit', value: 'collapsed' },
+  ])
+  unsub()
+
+  // Invalid values and unreadable/invalid storage are rejected without mutating state.
+  for (const invalid of ['', 'All', '__proto__', null, 123]) {
+    assert.throws(() => svc.view.write(invalid), /Invalid/)
+  }
+  storeData.set(DEFAULT_VIEW_KEY, 'broken')
+  assert.deepEqual(svc.view.read(), { state: 'unavailable', reason: 'invalid' })
+  assert.throws(() => svc.view.write('attention'), /unavailable/)
+  storeData.set(DEFAULT_VIEW_KEY, 'collapsed')
+
+  // Direct createWatched unit check: Atlas write updates live section immediately while native defaultView.set keeps live view alone.
+  const watched = createWatched(storage)
+  assert.equal(watched.getSnapshot().view, 'collapsed')
+  assert.equal(watched.defaultView.set('attention'), true)
+  assert.equal(watched.getSnapshot().view, 'collapsed')
+  watched.view.write('all')
+  assert.equal(watched.getSnapshot().view, 'all')
+
+  f.stop()
+  assert.equal(f.services.has(key), false)
+  assert.deepEqual(svc.view.read(), { state: 'unavailable', reason: 'inactive' })
+  assert.throws(() => svc.view.write('all'), /Inactive/)
+  assert.throws(() => svc.view.subscribe(() => {}), /Inactive/)
 })
