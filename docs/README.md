@@ -102,13 +102,13 @@
 
 ### 上游来源
 
-当前构建使用 `@deepseek-ai/dsh-client-ui-workspace@0.3.0-rc.4`，
+当前构建基于当前版本 DSH 的 `@deepseek-ai/dsh-client-ui-workspace`，
 随包保留[共享库许可](../LICENSE.dsh-session-list)和 [DeepSeek 许可](../LICENSE.deepseek-harness)。
 
 | 位置 | 上游源码和符号 |
 | --- | --- |
 | [浏览区](../../../packages/dsh-session-list/src/WorkspaceBrowser.tsx) | 共享库维护普通列表、分组、搜索和排序逻辑，沿用宿主行、菜单和对话框。 |
-| [常驻分区](../src/client/watched-area.tsx) | `src/client/rows/Rows.tsx` 的 `SessionNodeItem`。标题与图形沿用 `@deepseek-ai/dsh-client-ui-primitives@0.2.2-rc.5` 的 `DisclosureRow`、`SearchBlock` 和 `IconTriangleRightFillRegular`。 |
+| [常驻分区](../src/client/watched-area.tsx) | `src/client/rows/Rows.tsx` 的 `SessionNodeItem`。标题与图形沿用当前 DSH `@deepseek-ai/dsh-client-ui-primitives` 的 `DisclosureRow`、`SearchBlock` 和 `IconTriangleRightFillRegular`。 |
 | [常驻行](../src/client/browser.tsx) | `src/client/tree.ts` 的 `deriveFlat`、`owningGroupKey` 和 `src/client/rows/Rows.module.css` 中的时间样式。 |
 
 `@miorin/dsh-session-list` 统一维护[需关注判据](../../../packages/dsh-session-list/src/attention.ts)

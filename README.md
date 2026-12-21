@@ -30,7 +30,6 @@ The list temporarily shows the archive you are reading even when other archives 
 Switching list providers can reset the search and scroll position.
 Saved preferences and watched sessions remain intact.
 
-Requires DeepSeek Harness `>=0.3.0-alpha.1 <0.3.1-0` on Desktop or Web.
 Enable **Watched sessions** in **List Modular Improvement Plan**,
 or select the built directory in **Plugins → Add plugin**.
 The shared list ships inside the plugin.
