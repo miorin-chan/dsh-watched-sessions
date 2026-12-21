@@ -32,9 +32,9 @@ function Fold({ id, open, children, className }: { id?: string; open: boolean; c
   )
 }
 
-function EyeIcon({ off = false }: { off?: boolean }) {
+export function EyeIcon({ off = false, size = 16 }: { off?: boolean; size?: number }) {
   return (
-    <svg aria-hidden="true" data-dsh-watch-icon={off ? 'eye-off' : 'eye'} width="16" height="16" viewBox="0 0 16 16"
+    <svg aria-hidden="true" data-dsh-watch-icon={off ? 'eye-off' : 'eye'} width={size} height={size} viewBox="0 0 16 16"
       fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
       <path d="M1.75 8C3.1 5.4 5.35 3.9 8 3.9S12.9 5.4 14.25 8C12.9 10.6 10.65 12.1 8 12.1S3.1 10.6 1.75 8Z" />
       <circle cx="8" cy="8" r="2" />
@@ -43,9 +43,9 @@ function EyeIcon({ off = false }: { off?: boolean }) {
   )
 }
 
-function WatchIcon({ off = false }: { off?: boolean }) {
+export function WatchIcon({ off = false, size = 16 }: { off?: boolean; size?: number }) {
   return (
-    <svg aria-hidden="true" data-dsh-watch-icon={off ? 'watch-off' : 'watch'} width="16" height="16" viewBox="0 0 16 16"
+    <svg aria-hidden="true" data-dsh-watch-icon={off ? 'watch-off' : 'watch'} width={size} height={size} viewBox="0 0 16 16"
       fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5.75 4.4V2.1a.6.6 0 0 1 .6-.6h3.3a.6.6 0 0 1 .6.6v2.3" />
       <path d="M5.75 11.6v2.3a.6.6 0 0 0 .6.6h3.3a.6.6 0 0 0 .6-.6v-2.3" />

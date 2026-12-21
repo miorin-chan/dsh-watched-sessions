@@ -23,7 +23,7 @@ type SessionRuntimeHookProps = {
   labelWatched: WatchedTranslate
 }
 
-function useSessionRuntime({
+export function useSessionRuntime({
   sessionId, runtime, useSessions, useSessionStatus,
 }: Omit<SessionRuntimeHookProps, 'labelWatched'>): { entry: SessionRuntimeEntry | undefined; now: number } {
   const summary = useSessions(state => state.byId[sessionId])

@@ -33,6 +33,19 @@
 [会话工作区副标题](../../dsh-session-workspace-label/README.zh.md)只在普通单列表和相应的悬停卡片中显示。
 开启计时时，在常驻行的行尾和悬停卡片中追加计时组件，保留已有扩展。
 
+## 合起侧栏标题栏入口与居中浮窗
+
+[标题栏浮窗模块](../src/client/header-dialog.tsx)在左侧栏合起且存在有效常驻会话时提供独立入口，
+与合起侧栏状态插件零耦合：
+
+- 普通会话页挂载于公开槽位 `conversation.session.header.utilities`（`order: -60`，
+  位于合起侧栏状态胶囊右侧）；空白 Hero 页由 `shell.overlay` 通过 `@miorin/dsh-sidebar-anchors` 的
+  `useBlankHeaderAnchor` 在 `[data-conversation-header-corner]` 左侧按相同顺序回退挂载。
+  左侧栏展开时仅保留隐藏探针，不订阅会话目录或工作区 store。
+- 点击胶囊通过 `@miorin/dsh-global-overlay` 切换居中原生 `Modal`（`680×520`，窄屏全屏，`OVERLAY_MODAL` 互斥作用域），
+  展示有效常驻会话列表、状态点（复用 `@miorin/dsh-session-list/attention` 的 `sessionActivity`）、所属工作区、
+  待处理提示 / 相对时间或表会话实时累计时长（复用 `useSessionRuntime`）以及行尾取消常驻按钮。
+
 ## 「你在被做成表」彩蛋模式
 
 在独立插件详情页（`plugins.bundle.config`）打开 **你在被做成表** 后，开关状态作为客户端偏好保存在 `localStorage` 中，

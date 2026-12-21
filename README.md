@@ -18,6 +18,9 @@ These view changes last only for the current page and leave your default intact.
 On the same settings page, turn on **you're being watched** to switch the icons to watches,
 rename the heading to **Watches**, and show live running duration.
 
+When the left sidebar is collapsed and at least one watched session exists, a compact eye (or watch) count appears
+at the leading edge of the right conversation header and opens a centered quick-jump dialog on click.
+
 Enable **Session workspace subtitle** and choose **In one list** to see the workspace below each ordinary session title.
 Turning it off restores single-line rows.
 The **Watched** section stays unchanged.

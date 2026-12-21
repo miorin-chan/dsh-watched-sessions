@@ -26,6 +26,10 @@ export const LABELS = withKnobsLabels({
     durationS: '{s}s', durationM: '{m}m', durationMS: '{m}m {s}s',
     durationH: '{h}h', durationHM: '{h}h {m}m',
     durationD: '{d}d', durationDH: '{d}d {h}h',
+    pillTooltip: '{title} · {n} · Click to view',
+    dialogClose: 'Close', dialogEmpty: 'No watched sessions', watchDialogEmpty: 'No Watches',
+    dialogCountOne: '1 session', dialogCountOther: '{n} sessions',
+    timeNow: 'now', timeMinutes: '{n}m', timeHours: '{n}h', timeDays: '{n}d', timeMonths: '{n}mo', timeYears: '{n}y',
   },
   zh: {
     section: '常驻会话', watch: '设为常驻', unwatch: '取消常驻',
@@ -49,6 +53,10 @@ export const LABELS = withKnobsLabels({
     durationS: '{s}秒', durationM: '{m}分', durationMS: '{m}分{s}秒',
     durationH: '{h}小时', durationHM: '{h}小时{m}分',
     durationD: '{d}天', durationDH: '{d}天{h}小时',
+    pillTooltip: '{title} · {n} · 点击查看',
+    dialogClose: '关闭', dialogEmpty: '暂无常驻会话', watchDialogEmpty: '暂无表会话',
+    dialogCountOne: '1 个会话', dialogCountOther: '{n} 个会话',
+    timeNow: '刚刚', timeMinutes: '{n}分钟', timeHours: '{n}小时', timeDays: '{n}天', timeMonths: '{n}个月', timeYears: '{n}年',
   },
   ja: {
     section: 'ウォッチ中', watch: 'ウォッチする', unwatch: 'ウォッチを解除',
@@ -72,6 +80,10 @@ export const LABELS = withKnobsLabels({
     durationS: '{s}秒', durationM: '{m}分', durationMS: '{m}分{s}秒',
     durationH: '{h}時間', durationHM: '{h}時間{m}分',
     durationD: '{d}日', durationDH: '{d}日{h}時間',
+    pillTooltip: '{title} · {n} · クリックして表示',
+    dialogClose: '閉じる', dialogEmpty: 'ウォッチ中のセッションはありません', watchDialogEmpty: '時計セッションはありません',
+    dialogCountOne: '1 件', dialogCountOther: '{n} 件',
+    timeNow: '今', timeMinutes: '{n}分', timeHours: '{n}時間', timeDays: '{n}日', timeMonths: '{n}か月', timeYears: '{n}年',
   },
   de: {
     section: 'Beobachtet', watch: 'Beobachten', unwatch: 'Nicht mehr beobachten',
@@ -95,6 +107,10 @@ export const LABELS = withKnobsLabels({
     durationS: '{s}s', durationM: '{m}m', durationMS: '{m}m {s}s',
     durationH: '{h}h', durationHM: '{h}h {m}m',
     durationD: '{d}T', durationDH: '{d}T {h}h',
+    pillTooltip: '{title} · {n} · Zum Anzeigen klicken',
+    dialogClose: 'Schließen', dialogEmpty: 'Keine beobachteten Sitzungen', watchDialogEmpty: 'Keine Uhr-Sitzungen',
+    dialogCountOne: '1 Sitzung', dialogCountOther: '{n} Sitzungen',
+    timeNow: 'jetzt', timeMinutes: '{n}m', timeHours: '{n}Std.', timeDays: '{n}T', timeMonths: '{n}Mon.', timeYears: '{n}J',
   },
   es: {
     section: 'Vigiladas', watch: 'Vigilar', unwatch: 'Dejar de vigilar',
@@ -118,6 +134,10 @@ export const LABELS = withKnobsLabels({
     durationS: '{s}s', durationM: '{m}m', durationMS: '{m}m {s}s',
     durationH: '{h}h', durationHM: '{h}h {m}m',
     durationD: '{d}d', durationDH: '{d}d {h}h',
+    pillTooltip: '{title} · {n} · Haz clic para ver',
+    dialogClose: 'Cerrar', dialogEmpty: 'No hay sesiones vigiladas', watchDialogEmpty: 'No hay sesiones reloj',
+    dialogCountOne: '1 sesión', dialogCountOther: '{n} sesiones',
+    timeNow: 'ahora', timeMinutes: '{n}min', timeHours: '{n}h', timeDays: '{n}d', timeMonths: '{n}m', timeYears: '{n}a',
   },
   fr: {
     section: 'Suivies', watch: 'Suivre', unwatch: 'Ne plus suivre',
@@ -141,6 +161,10 @@ export const LABELS = withKnobsLabels({
     durationS: '{s}s', durationM: '{m}min', durationMS: '{m}min {s}s',
     durationH: '{h}h', durationHM: '{h}h {m}min',
     durationD: '{d}j', durationDH: '{d}j {h}h',
+    pillTooltip: '{title} · {n} · Cliquer pour afficher',
+    dialogClose: 'Fermer', dialogEmpty: 'Aucune session suivie', watchDialogEmpty: 'Aucune session montre',
+    dialogCountOne: '1 session', dialogCountOther: '{n} sessions',
+    timeNow: 'à l’instant', timeMinutes: '{n}min', timeHours: '{n}h', timeDays: '{n}j', timeMonths: '{n}mois', timeYears: '{n}a',
   },
   pt: {
     section: 'Acompanhadas', watch: 'Acompanhar', unwatch: 'Deixar de acompanhar',
@@ -164,6 +188,10 @@ export const LABELS = withKnobsLabels({
     durationS: '{s}s', durationM: '{m}m', durationMS: '{m}m {s}s',
     durationH: '{h}h', durationHM: '{h}h {m}m',
     durationD: '{d}d', durationDH: '{d}d {h}h',
+    pillTooltip: '{title} · {n} · Clique para ver',
+    dialogClose: 'Fechar', dialogEmpty: 'Nenhuma sessão acompanhada', watchDialogEmpty: 'Nenhuma sessão relógio',
+    dialogCountOne: '1 sessão', dialogCountOther: '{n} sessões',
+    timeNow: 'agora', timeMinutes: '{n}min', timeHours: '{n}h', timeDays: '{n}d', timeMonths: '{n}m', timeYears: '{n}a',
   },
   ru: {
     section: 'Отслеживаемые', watch: 'Отслеживать', unwatch: 'Не отслеживать',
@@ -187,6 +215,10 @@ export const LABELS = withKnobsLabels({
     durationS: '{s}с', durationM: '{m}м', durationMS: '{m}м {s}с',
     durationH: '{h}ч', durationHM: '{h}ч {m}м',
     durationD: '{d}д', durationDH: '{d}д {h}ч',
+    pillTooltip: '{title} · {n} · Нажмите для просмотра',
+    dialogClose: 'Закрыть', dialogEmpty: 'Нет отслеживаемых сеансов', watchDialogEmpty: 'Нет сеансов-часов',
+    dialogCountOne: '1 сеанс', dialogCountOther: '{n} сеансов',
+    timeNow: 'сейчас', timeMinutes: '{n}м', timeHours: '{n}ч', timeDays: '{n}д', timeMonths: '{n}мес', timeYears: '{n}г',
   },
 })
 

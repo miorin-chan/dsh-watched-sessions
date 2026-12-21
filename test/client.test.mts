@@ -101,6 +101,7 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
   const entries = startEmpty ? [] : [native]
   const labels = new Map()
   const workspace = observable({ archivedSessionIds: [] })
+  const openedSessions: string[] = []
   const services = new Map<string, unknown>()
   function changed(slotName = 'sidebar.workspaces') {
     for (const listener of slotListeners.get(slotName) ?? []) listener()
@@ -131,6 +132,7 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
     },
     sessions: { list: observable({ byId: Object.fromEntries(ids.map(id => [id, session(id)])) }) },
     workspaces: { list: workspace },
+    uiWorkspace: { openSession: (id: string) => { openedSessions.push(id) } },
     locale: {
       bind: () => name => name,
       register(name, dictionaries) {
@@ -175,7 +177,7 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
     },
   }
   return {
-    ctx, native, entries, bySlot, menu, labels, workspace, slotListeners, eventListeners, changed, emit, injections, services,
+    ctx, native, entries, bySlot, menu, labels, workspace, openedSessions, slotListeners, eventListeners, changed, emit, injections, services,
     stop() { for (const dispose of effects.reverse()) dispose() },
   }
 }
@@ -229,39 +231,129 @@ test('ignores missing, blank, subagent, side and archived sessions when offering
   }
 })
 
-test('exposes an optional read-only summary with eligible IDs and live watch mode', () => {
+test('mounts right-header pill (-60) and centered WatchedDialog without exposing private watchedSummary', () => {
   storeData.clear()
-  setSaved('["beta","alpha","missing","blank","child"]')
+  setSaved('["beta","alpha","missing"]')
   const f = fixture()
   const sessions = f.ctx.sessions.list
-  sessions.replace({ byId: {
-    ...sessions.getSnapshot().byId,
-    blank: session('blank', { blank: true }),
-    child: session('child', { origin: 'subagent' }),
-  } })
-  plugin.apply(f.ctx)
-  const overlay = f.bySlot('shell.overlay')[0]
-  const { watchedSummary, watchMode } = overlay.inject().hooks
-  assert.equal(watchedSummary, overlay.inject().hooks.watchedSummary)
-  const initial = watchedSummary.getSnapshot()
-  assert.deepEqual(initial, { ids: ['beta', 'alpha'], watchMode: false })
-  const changes = []
-  const stop = watchedSummary.subscribe(() => changes.push(watchedSummary.getSnapshot()))
+  sessions.replace({
+    ids: ['alpha', 'beta'],
+    byId: {
+      alpha: session('alpha', { title: 'Alpha chat', updatedAt: 1000 }),
+      beta: session('beta', { title: 'Beta chat', updatedAt: 2000 }),
+    },
+  })
+  const react = {
+    ...require('react'),
+    useRef: (initial: unknown) => ({ current: initial }),
+    useState: (initial: unknown) => [typeof initial === 'function' ? (initial as () => unknown)() : initial, () => {}],
+    useMemo: (factory: () => unknown) => factory(),
+    useEffect: () => {},
+    useLayoutEffect: () => {},
+    useSyncExternalStore: (_sub: unknown, snap: () => unknown) => snap(),
+  }
+  const fakePrimitives = {
+    Modal: ({ open, onClose, title, closeLabel, className, contentClassName, children, footer }: Record<string, unknown>) =>
+      open
+        ? react.createElement(
+            'div',
+            { className, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+            react.createElement('button', { type: 'button', 'aria-label': closeLabel, onClick: onClose }),
+            react.createElement('div', { className: contentClassName }, children),
+            footer,
+          )
+        : null,
+    StateDot: (props: Record<string, unknown>) => react.createElement('span', props),
+    Tooltip: (props: Record<string, unknown>) => react.createElement('span', { 'data-tooltip': props.label }, props.children),
+    relativeTime: () => ({ unit: 'now', n: 0 }),
+  }
+  const uiPlugin = registration.factory((name: string) => {
+    if (name === 'react') return react
+    if (isPrimitives(name)) return fakePrimitives
+    return require(name)
+  })
+  uiPlugin.apply(f.ctx)
   try {
-    f.ctx.slots.entriesOfSlot()[0].inject().section.watched.cycleView()
-    assert.equal(watchedSummary.getSnapshot(), initial)
-    watchMode.setEnabled(true)
-    assert.deepEqual(changes.at(-1), { ids: ['beta', 'alpha'], watchMode: true })
-    f.workspace.replace({ archivedSessionIds: ['alpha'] })
-    assert.deepEqual(changes.at(-1), { ids: ['beta'], watchMode: true })
-    storeData.delete(WATCH_MODE_STORAGE_KEY)
-    listeners.get('storage')({ key: WATCH_MODE_STORAGE_KEY })
-    assert.deepEqual(changes.at(-1), { ids: ['beta'], watchMode: false })
-    sessions.replace({ byId: {} })
-    assert.deepEqual(changes.at(-1), { ids: [], watchMode: false })
+    const headerEntry = f.bySlot('conversation.session.header.utilities')[0]
+    assert.ok(headerEntry)
+    assert.equal(headerEntry.options.order, -60)
+    assert.equal(uiPlugin.__test.HEADER_ORDER, -60)
+
+    const overlay = f.bySlot('shell.overlay')[0]
+    assert.ok(overlay)
+    const injected = overlay.inject()
+    assert.equal('watchedSummary' in injected.hooks, false)
+    assert.equal(typeof injected.dialog.toggle, 'function')
+
+    let sessionsRead = false
+    const slotProps = {
+      ...injected,
+      useSessions: (sel: (s: unknown) => unknown) => {
+        sessionsRead = true
+        return sel(sessions.getSnapshot())
+      },
+      useWorkspaces: (sel: (s: unknown) => unknown) => sel({ items: [], archivedSessionIds: [] }),
+      useWatched: (sel: (s: unknown) => unknown) => sel(injected.hooks.watched.getSnapshot()),
+      useWatchMode: (sel: (v: boolean) => unknown) => sel(injected.hooks.watchMode.getSnapshot()),
+      t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${String(params.n ?? '')}` : key),
+    }
+
+    // Expanded sidebar: pill skips store subscriptions completely.
+    const expanded = expandNode(headerEntry.component(slotProps), type => typeof type === 'function')
+    assert.equal(findElement(expanded, el => el.props?.['data-dsh-watched-sessions-pill'] !== undefined), undefined)
+    assert.equal(sessionsRead, false)
+
+    // Collapsed sidebar: pill renders watched count and switches icon in Watch Mode.
+    const prevDocument = (globalThis as { document?: unknown }).document
+    ;(globalThis as { document: unknown }).document = {
+      querySelector: (selector: string) => (selector === '[data-sidebar-collapsed]' ? {} : null),
+    }
+    try {
+      const collapsed = expandNode(headerEntry.component(slotProps), type => typeof type === 'function')
+      const pill = findElement(collapsed, el => el.props?.['data-dsh-watched-sessions-pill'] !== undefined)
+      assert.ok(pill)
+      assert.equal(sessionsRead, true)
+      assert.ok(findElement(collapsed, el => el.type === 'svg' && el.props?.['data-dsh-watch-icon'] === 'eye'))
+      assert.equal(findElement(collapsed, el => el.props?.className === 'dsh-ws-count')?.props?.children, 2)
+
+      injected.hooks.watchMode.setEnabled(true)
+      const watchCollapsed = expandNode(headerEntry.component(slotProps), type => typeof type === 'function')
+      assert.ok(findElement(watchCollapsed, el => el.type === 'svg' && el.props?.['data-dsh-watch-icon'] === 'watch'))
+      injected.hooks.watchMode.setEnabled(false)
+    } finally {
+      if (prevDocument === undefined) delete (globalThis as { document?: unknown }).document
+      else (globalThis as { document: unknown }).document = prevDocument
+    }
+
+    // Centered WatchedDialog opens session + closes dialog on row click, and unwatches without closing.
+    let closed = 0
+    const unwatched: string[] = []
+    const dialogNode = expandNode(uiPlugin.__test.WatchedDialog({
+      dialog: { id: 'dsh-watched-sessions', open() {}, close() { closed++ }, toggle() {}, isOpen: () => true, dispose() {} },
+      items: [
+        { id: 'beta', title: 'Beta chat', blank: false, updatedAt: 2000, dotState: 'ongoing', workspaceName: 'Work' },
+        { id: 'alpha', title: 'Alpha chat', blank: false, updatedAt: 1000 },
+      ],
+      watchMode: false,
+      currentSessionId: 'beta',
+      t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${String(params.n ?? '')}` : key),
+      workspaceT: (key: string) => key,
+      onOpenSession: (id: string) => { f.openedSessions.push(id) },
+      onUnwatch: (id: string) => { unwatched.push(id) },
+    }), type => typeof type === 'function')
+
+    const unwatchBtn = findElement(dialogNode, el => el.props?.['data-dsh-ws-unwatch'] === 'beta')
+    assert.ok(unwatchBtn)
+    ;(unwatchBtn.props!.onClick as () => void)()
+    assert.deepEqual(unwatched, ['beta'])
+    assert.equal(closed, 0)
+
+    const rowBtn = findElement(dialogNode, el => el.props?.['data-dsh-ws-row'] !== undefined)
+    assert.ok(rowBtn)
+    ;(rowBtn.props!.onClick as () => void)()
+    assert.deepEqual(f.openedSessions, ['beta'])
+    assert.equal(closed, 1)
   } finally {
-    stop()
-    assert.equal(sessions.listeners.size, 0)
     f.stop()
   }
 })

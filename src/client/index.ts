@@ -3,26 +3,36 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { getOverlayManager } from '@miorin/dsh-global-overlay'
 import { mountSessionList } from '@miorin/dsh-session-list'
 import { needsAttention } from '@miorin/dsh-session-list/attention'
 import { connectDrafts } from '@miorin/dsh-session-list/drafts'
 import * as browserTests from '@miorin/dsh-session-list/testing'
 import { createElement } from 'react'
 import { createWatchedSection, renderWatchedRow } from './browser'
+import {
+  HEADER_ORDER,
+  WatchedDialog,
+  WatchedHeaderPill,
+  WatchedShellOverlay,
+  type WatchedHeaderInjected,
+} from './header-dialog'
 import { LABELS, NS } from './labels'
 import { createRuntimeClient, formatDuration } from './runtime'
 import { buildWatchModeCss, WatchModeOverlay, WatchedSettings } from './watch-mode-settings'
 import { createWatchMode, WATCH_MODE_STORAGE_KEY, type WatchMode } from './watch-mode'
 import { canWatch, createWatched, DEFAULT_VIEW_STORAGE_KEY, STORAGE_KEY, type Watched } from './watched'
 import { WatchedArea, WatchedReturnTarget } from './watched-area'
-import { createWatchedSummary } from './watched-summary'
 
 const BUNDLE = '@miorin/dsh-watched-sessions'
 const BROWSER_SLOT = 'sidebar.workspaces'
 const CONFIG_SLOT = 'plugins.bundle.config'
+const HEADER_UTILITIES_SLOT = 'conversation.session.header.utilities'
 const OVERLAY_SLOT = 'shell.overlay'
 
 declare const __WATCHED_STYLES__: string
@@ -62,15 +72,18 @@ function mountMenu(ctx: Context, watched: Watched, watchMode: WatchMode) {
   })
 }
 
-export const inject = ['locale', 'slots', 'contextMenus', 'workspaces', 'sessions']
+export const inject = ['locale', 'slots', 'contextMenus', 'workspaces', 'sessions', 'uiWorkspace']
 
 export function apply(ctx: Context): void {
   const storage = readableStorage()
   const watched = createWatched(storage)
   const watchMode = createWatchMode(storage)
-  const watchedSummary = createWatchedSummary(watched, watchMode, ctx.sessions.list, ctx.workspaces.list)
   const drafts = connectDrafts(ctx)
   const runtime = createRuntimeClient()
+  const workspaceT = ctx.locale.bind('workspace')
+  const dialog = getOverlayManager().register(NS)
+
+  ctx.effect(() => () => { dialog.dispose() }, `${NS}: dialog`)
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
   ctx.effect(() => {
     const offReset = typeof ctx.on === 'function' ? ctx.on('connection/reset', () => { runtime.reset() }) : undefined
@@ -91,13 +104,26 @@ export function apply(ctx: Context): void {
     window.addEventListener('storage', onStorage)
     return () => { window.removeEventListener('storage', onStorage); unsubscribe() }
   }, `${NS}: preferences`)
+
+  const headerInject = (): WatchedHeaderInjected => ({
+    dialog,
+    openSession: id => ctx.uiWorkspace.openSession(id),
+    unwatchSession: (id, title) => { watched.unwatch(id, title) },
+    runtime,
+    workspaceT,
+    hooks: { watched, watchMode },
+  })
+
   ctx.slots.inject(CONFIG_SLOT, () => ctx.slots.register({ name: CONFIG_SLOT, key: BUNDLE, locale: NS },
     ({ view, t }: PropsRuntime<typeof CONFIG_SLOT> & PropsLocale<typeof NS>) =>
       createElement(WatchedSettings, { view, defaultView: watched.defaultView, watchMode, t }),
   ))
+  ctx.slots.inject(HEADER_UTILITIES_SLOT, () => ctx.slots.register({
+    name: HEADER_UTILITIES_SLOT, id: NS, order: HEADER_ORDER, locale: NS, inject: headerInject,
+  }, WatchedHeaderPill))
   ctx.slots.inject(OVERLAY_SLOT, () => ctx.slots.register({
-    name: OVERLAY_SLOT, id: `${NS}.watch-mode`, inject: () => ({ hooks: { watchMode, watchedSummary } }),
-  }, WatchModeOverlay))
+    name: OVERLAY_SLOT, id: NS, locale: NS, inject: headerInject,
+  }, WatchedShellOverlay))
   const label = ctx.locale.bind(NS)
   const section = createWatchedSection(watched, watchMode, drafts, runtime, label)
   ctx.slots.inject(BROWSER_SLOT, () => mountSessionList(ctx, {
@@ -108,6 +134,7 @@ export function apply(ctx: Context): void {
 
 export const __test = {
   ...browserTests,
+  HEADER_ORDER,
   buildWatchModeCss,
   canWatch,
   createRuntimeClient,
@@ -118,7 +145,10 @@ export const __test = {
   renderWatchedRow,
   WATCH_MODE_STORAGE_KEY,
   WatchedArea,
+  WatchedDialog,
+  WatchedHeaderPill,
   WatchedReturnTarget,
   WatchedSettings,
+  WatchedShellOverlay,
   WatchModeOverlay,
 }
