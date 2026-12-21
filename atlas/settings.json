@@ -65,14 +65,14 @@
         "zh": "常驻列表默认视图"
       },
       "description": {
-        "de": "Gilt, wenn du die Seite das nächste Mal öffnest oder neu lädst.",
-        "en": "Takes effect the next time you open or reload the page.",
-        "es": "Se aplicará la próxima vez que abras o recargues la página.",
-        "fr": "S’applique à la prochaine ouverture ou actualisation de la page.",
-        "ja": "次にページを開くか再読み込みしたときに反映されます。",
-        "pt": "Entra em vigor na próxima vez que você abrir ou recarregar a página.",
-        "ru": "Вступит в силу при следующем открытии или обновлении страницы.",
-        "zh": "下次打开或刷新页面时生效。"
+        "de": "Die Ansicht wechselt beim Anwenden sofort und gilt beim nächsten Öffnen auf diesem Gerät.",
+        "en": "Apply to switch this page now and use this view next time on this device.",
+        "es": "Al aplicar, la vista cambiará en esta página y se usará al volver a abrirla en este dispositivo.",
+        "fr": "Appliquez cette vue à la page actuelle et aux prochaines ouvertures sur cet appareil.",
+        "ja": "適用するとこのページの表示がすぐに切り替わり、次回この端末で開くときも同じ表示になります。",
+        "pt": "Ao aplicar, a visualização muda nesta página e será usada na próxima abertura neste dispositivo.",
+        "ru": "После применения вид сразу изменится на этой странице и сохранится для следующих запусков на этом устройстве.",
+        "zh": "应用后，本页会立即切换视图。下次在这台设备上打开时也会使用该视图。"
       },
       "options": [
         {
