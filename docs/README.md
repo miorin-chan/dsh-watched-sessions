@@ -103,7 +103,7 @@
 ### 上游来源
 
 当前构建基于当前版本 DSH 的 `@deepseek-ai/dsh-client-ui-workspace`，
-随包保留[共享库许可](../LICENSE.dsh-session-list)和 [DeepSeek 许可](../LICENSE.deepseek-harness)。
+第三方开源署名统一维护在 [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)。
 
 | 位置 | 上游源码和符号 |
 | --- | --- |
@@ -115,4 +115,3 @@
 和[草稿服务连接](../../../packages/dsh-session-list/src/drafts.ts)。
 标题栏布局与样式对齐 `@miorin/dsh-background-jobs-sidebar`。
 
-[第三方依赖许可](../LICENSE.clsx)随构建产物一并打包。
