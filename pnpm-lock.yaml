@@ -81,17 +81,17 @@ importers:
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@miorin/dsh-global-overlay':
-        specifier: link:../../packages/dsh-global-overlay
-        version: link:../../packages/dsh-global-overlay
+        specifier: 0.1.0
+        version: 0.1.0(react@19.3.1)
       '@miorin/dsh-plugin-knobs-ui':
         specifier: 0.1.1
         version: 0.1.1(react@19.3.1)
       '@miorin/dsh-session-list':
-        specifier: link:../../packages/dsh-session-list
-        version: link:../../packages/dsh-session-list
+        specifier: 0.2.0
+        version: 0.2.0(e94edc8842a867e56615f2ff8ca7bd53)
       '@miorin/dsh-sidebar-anchors':
-        specifier: link:../../packages/dsh-sidebar-anchors
-        version: link:../../packages/dsh-sidebar-anchors
+        specifier: 0.1.1
+        version: 0.1.1(react@19.3.1)
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
@@ -906,8 +906,26 @@ packages:
     resolution: {integrity: sha512-hloP58zRVCRSpgDxmqCWJNlizAlUgJFqG2ypq79DCvyv9tHjRYMDOcPFjzfl/A1/YxDvRCZz8wvZvmapQnKwFQ==}
     engines: {node: '>=12'}
 
+  '@miorin/dsh-global-overlay@0.1.0':
+    resolution: {integrity: sha512-4EESD2zKTIwNU3n2NnZh3nCIHXTGPplt1TOO+4Qx57soBv24FZYW3eN8i+f6rZuDvUZFv0QTr6gWotc0Oi+tnQ==}
+    engines: {node: ^22.18.0 || >=24.11.0}
+    peerDependencies:
+      react: ^18.3.0 || ^19.0.0
+
   '@miorin/dsh-plugin-knobs-ui@0.1.1':
     resolution: {integrity: sha512-Qt44C0qOtBZEef1gZFerf6ea1VtnUEudSwf8Izxt6G3Kld8mLteFojWUJ2T0keA9I3CO6r71LijmW90yG/aJDg==}
+    engines: {node: ^22.18.0 || >=24.11.0}
+    peerDependencies:
+      react: ^18.3.0 || ^19.0.0
+
+  '@miorin/dsh-session-list@0.2.0':
+    resolution: {integrity: sha512-d1ekmapj3F45dPP1c4W+glZqBasiOs2osWNySFZxucbufGWschX726yoNdDsTL0JC3NAGGNXIwRBIRoDFwrjTw==}
+    engines: {node: '>=22.18.0'}
+    peerDependencies:
+      react: '>=19 <20'
+
+  '@miorin/dsh-sidebar-anchors@0.1.1':
+    resolution: {integrity: sha512-ruvMKb5EE3N5gHXwSFEZJxt+M1Ma3uwa+5/Ekh+N3P1Sygpq3vrMyuZTAwkgQKwO8Vue8ROlHbPbidKTtiXjkA==}
     engines: {node: ^22.18.0 || >=24.11.0}
     peerDependencies:
       react: ^18.3.0 || ^19.0.0
@@ -1886,7 +1904,35 @@ snapshots:
     dependencies:
       jsbi: 4.3.2
 
+  '@miorin/dsh-global-overlay@0.1.0(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+
   '@miorin/dsh-plugin-knobs-ui@0.1.1(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+
+  '@miorin/dsh-session-list@0.2.0(e94edc8842a867e56615f2ff8ca7bd53)':
+    dependencies:
+      '@deepseek-ai/dsh-api-workspace-controller': 0.3.0-rc.4(eb526f8e2762c64cd9f85a7e9672506a)
+      '@deepseek-ai/dsh-client-ui-workspace': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/dsh-util-text-search': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/dsh-util-values': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/dsh-util-workspace-path': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      clsx: 2.1.1
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@deepseek-ai/cordis'
+      - '@deepseek-ai/dsh-api-gateway'
+      - '@deepseek-ai/dsh-client-connection'
+      - '@deepseek-ai/dsh-error'
+      - '@deepseek-ai/dsh-host-directory-picker'
+      - '@deepseek-ai/dsh-session'
+      - '@deepseek-ai/dsh-storage-domain'
+      - '@deepseek-ai/dsh-typert-protocol'
+      - '@deepseek-ai/dsh-workspace'
+
+  '@miorin/dsh-sidebar-anchors@0.1.1(react@19.3.1)':
     dependencies:
       react: 19.3.1
 
