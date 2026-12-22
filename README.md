@@ -7,8 +7,7 @@ Drag a session to the top drop row or use its `…` or right-click menu to watch
 Archiving removes it from **Watched**.
 This client saves the watched sessions and their order.
 
-On the plugin detail page or under **Watched sessions** in **List Modular Improvement Plan**,
-choose **All** (the default), **Collapsed**, or **Needs attention** for **Default view**.
+On the plugin detail page, choose **All** (the default), **Collapsed**, or **Needs attention** for **Default view**.
 This client saves the choice separately from the regular session list
 and applies it the next time you open or reload the page.
 Click the **Watched** heading to cycle through **All → Collapsed → Needs attention**.
@@ -30,8 +29,7 @@ The list temporarily shows the archive you are reading even when other archives 
 Switching list providers can reset the search and scroll position.
 Saved preferences and watched sessions remain intact.
 
-Enable **Watched sessions** in **List Modular Improvement Plan**,
-or select the built directory in **Plugins → Add plugin**.
+Select the built directory in **Plugins → Add plugin** and enable **Watched sessions**.
 The shared list ships inside the plugin.
 
 To build from this workspace, run `pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile`
