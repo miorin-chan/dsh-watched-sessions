@@ -3,7 +3,7 @@ allowBuilds:
   'esbuild@0.28.2': false
 
 minimumReleaseAgeExclude:
-  - '@miorin/dsh-plugin-knobs-ui@0.1.0'
+  - '@miorin/dsh-plugin-knobs-ui@0.1.0 || 0.1.2'
   - '@miorin/dsh-global-overlay@0.1.0'
   - '@miorin/dsh-session-list@0.2.0'
   - '@miorin/dsh-sidebar-anchors@0.1.1'
