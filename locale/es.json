@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Sesiones vigiladas",
-    "description": "Mantén las sesiones elegidas arriba en la barra lateral. Contráelas o muestra solo las que requieren atención.",
-    "detail": "docs/DETAIL.es.md"
+    "description": "Arrastre sesiones a la parte superior de la barra lateral para mantenerlas ahí. Contraiga el grupo o muestre solo las que requieren atención."
   }
 }

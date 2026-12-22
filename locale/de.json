@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Beobachtete Sitzungen",
-    "description": "Hält ausgewählte Sitzungen oben in der Seitenleiste. Einklappbar oder auf Sitzungen mit Handlungsbedarf filterbar.",
-    "detail": "docs/DETAIL.de.md"
+    "description": "Ziehen Sie Sitzungen an den Anfang der Seitenleiste, damit sie dort bleiben. Die Gruppe lässt sich einklappen oder auf Sitzungen mit Handlungsbedarf beschränken."
   }
 }

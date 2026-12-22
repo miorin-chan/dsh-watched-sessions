@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Sessions suivies",
-    "description": "Garde les sessions choisies en haut de la barre latérale, repliables ou filtrées sur celles qui demandent votre attention.",
-    "detail": "docs/DETAIL.fr.md"
+    "description": "Faites glisser des sessions en haut de la barre latérale pour les y garder. Repliez le groupe ou n’affichez que celles qui demandent votre attention."
   }
 }

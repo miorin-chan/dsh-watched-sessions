@@ -1,26 +1,32 @@
-import { click, completeSession, menuItem, moveAway, newSession, openSessionMenu, q as query, renameSession, sessionRow, type Page, type Pilot } from '@miorin/dsh-plugin-shots'
+import { click, completeSession, fixtureText, menuItem, moveAway, newSessionButton, openSessionMenu, q as query, renameSession, sessionRow, type Page, type Pilot, type SceneContext } from '@miorin/dsh-plugin-shots'
 
-const namedTitle = '核对暗色主题'
-const first = sessionRow(namedTitle)
-const action = menuItem('设为常驻')
 const section = '[data-dsh-watched-sessions-area]'
 const finder = query(section)
 const menu = query('[data-context-menu][role="menu"]')
 
-async function openFirstAction(page: Page) {
+function stage({ locale, pick }: SceneContext) {
+  const namedTitle = pick('核对暗色主题', 'Check the dark theme')
+  return { namedTitle, first: sessionRow(namedTitle), action: menuItem(pick('设为常驻', 'Watch')), text: fixtureText(locale) }
+}
+
+async function openFirstAction(page: Page, context: SceneContext) {
+  const { locale, pick } = context
+  const { namedTitle, first, action } = stage(context)
   if (!await page.eval(`Boolean(${first})`)) {
-    await completeSession(page, '请核对暗色主题的截图。')
-    await renameSession(page, namedTitle)
+    await completeSession(page, pick('请核对暗色主题的截图。', 'Please check the dark theme screenshots.'), locale)
+    await renameSession(page, namedTitle, locale)
   }
   if (!await page.eval(`Boolean(${action})`)) await openSessionMenu(page, first)
 }
 
 export default {
+  locales: ['zh', 'en'],
   scenes: [
     {
       id: 'entry',
-      async capture(page) {
-        await openFirstAction(page)
+      async capture(page, context) {
+        const { namedTitle, first, action } = stage(context)
+        await openFirstAction(page, context)
         const witness = await page.waitFor(`(() => {
           const row = ${first}
           const option = ${action}
@@ -32,15 +38,17 @@ export default {
     },
     {
       id: 'main',
-      async capture(page) {
-        await openFirstAction(page)
+      async capture(page, context) {
+        const { locale, pick } = context
+        const { namedTitle, action, text } = stage(context)
+        await openFirstAction(page, context)
         await click(page, action)
         await page.waitFor(`Boolean(${sessionRow(namedTitle, section)})`)
-        await click(page, newSession)
-        await page.waitFor(`(${sessionRow('新会话')})?.getAttribute('aria-selected') === 'true'
-          && document.querySelector('[data-composer-input][aria-label^="描述你想要构建的内容"]')?.getClientRects().length`)
-        await completeSession(page)
-        await openSessionMenu(page)
+        await click(page, newSessionButton(locale))
+        await page.waitFor(`(${sessionRow(text.newSession)})?.getAttribute('aria-selected') === 'true'
+          && document.querySelector('[data-composer-input][aria-label^="${pick('描述你想要构建的内容', 'Describe what you want to build')}"]')?.getClientRects().length`)
+        await completeSession(page, undefined, locale)
+        await openSessionMenu(page, sessionRow(text.title))
         await click(page, action)
         await moveAway(page)
         const witness = await page.waitFor(`(() => {
@@ -48,8 +56,8 @@ export default {
           const button = section?.querySelector('[data-dsh-watched-sessions-header] button')
           const rows = [...(section?.querySelectorAll('[data-row-key^="session:"]') ?? [])]
             .filter(row => row.getClientRects().length && !row.closest('[inert]')).map(row => row.children[1].textContent)
-          if (section?.getAttribute('aria-label') !== '常驻会话' || button?.dataset.view !== 'all'
-            || rows.join('|') !== ${JSON.stringify(`${namedTitle}|发布前检查`)}) return false
+          if (section?.getAttribute('aria-label') !== ${JSON.stringify(pick('常驻会话', 'Watched'))} || button?.dataset.view !== 'all'
+            || rows.join('|') !== ${JSON.stringify(`${namedTitle}|${text.title}`)}) return false
           if (button.querySelector('[aria-hidden="true"]').textContent.trim() !== '2') return false
           return { section: section.getAttribute('aria-label'), view: button.dataset.view, count: Number(button.querySelector('[aria-hidden="true"]').textContent), rows }
         })()`)

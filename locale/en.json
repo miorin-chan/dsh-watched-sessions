@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Watched sessions",
-    "description": "Keep chosen sessions at the top of the sidebar. Collapse them or show only those needing attention.",
+    "description": "Drag sessions to the top of the sidebar to keep them there. Collapse the group or show only those needing attention.",
     "detail": "docs/DETAIL.md"
   }
 }
