@@ -82,7 +82,7 @@ export function WatchedSettings({ view, defaultView, watchMode, t }: {
   const defaultViewLabel = t('defaultView')
   const label = t('watchMode')
   return (
-    <KnobsPanel scope="@miorin/dsh-watched-sessions" heading={t('settingsSection')}
+    <KnobsPanel scope="@miorin/dsh-watched-sessions" heading={t('settingsSection')} note={t('localOnly')}
       styles={SETTINGS_STYLES} data-dsh-watched-sessions-settings="">
       <KnobRow
         data-dsh-default-view=""
