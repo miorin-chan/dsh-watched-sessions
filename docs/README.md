@@ -63,7 +63,7 @@
 ## 分区视图
 
 分区标题的盒模型、文字颜色、悬停反馈、
-焦点环以及标题后的紧贴计数与 [后台任务侧栏](../../dsh-background-jobs-sidebar/README.zh.md) 和原生侧栏分区标题一致；
+焦点环以及标题后的紧贴计数与 [侧栏后台任务](../../dsh-background-jobs-sidebar/README.zh.md) 和原生侧栏分区标题一致；
 点击整个标题按钮按「全部 → 收起 → 需关注」循环切换，
 沿用 [会话列表视图](../../dsh-session-list-toggle/README.zh.md) 的循环顺序与判据。
 实心箭头朝下表示展开，朝右表示收起，空心箭头表示只显示一部分。
