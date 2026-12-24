@@ -82,7 +82,7 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
   )
   const originalFunctions = Object.fromEntries(
     ['settleWorkspaceAction', 'startSession', 'open', 'searchSessions', 'requestSessionRename', 'notifyArchivedNotOpenable',
-      'renameWorkspace', 'deleteWorkspace', 'insertWorkspaceBefore', 'unarchiveSession', 'createWorkspace',
+      'deleteWorkspace', 'insertWorkspaceBefore', 'unarchiveSession', 'createWorkspace',
       'requestSearch', 'requestAddWorkspace', 'closeAddWorkspace', 'setDirectoryBusy']
       .map(name => [name, () => {}]),
   )
