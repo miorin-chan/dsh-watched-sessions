@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.2.3 — 2026-12-26
+
+- 平铺列表里会话很多时，切换会话和流式回复更流畅：会话行只在显示内容变化时重新渲染。
+  更新 `@miorin/dsh-session-list` 至 `0.2.4`。
+- 视图偏好和运行时长查询改用共享库 `@miorin/dsh-client-preferences` 与 `@miorin/dsh-http-bridge`。
+
 ## 0.2.2 — 2026-12-26
 
 - 适配 DSH 0.4.0，更新 `@miorin/dsh-session-list` 至 `0.2.3`，并同步后台任务侧栏的中文标题引用。

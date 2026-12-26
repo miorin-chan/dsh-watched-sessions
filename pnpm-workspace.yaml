@@ -8,5 +8,5 @@ minimumReleaseAgeExclude:
   - '@miorin/dsh-plugin-test-kit@0.1.1'
   - '@miorin/dsh-plugin-knobs-ui@0.1.0 || 0.1.2 || 0.1.3'
   - '@miorin/dsh-global-overlay@0.1.0'
-  - '@miorin/dsh-session-list@0.2.0 || 0.2.3'
+  - '@miorin/dsh-session-list@0.2.0 || 0.2.3 || 0.2.4'
   - '@miorin/dsh-sidebar-anchors@0.1.1'

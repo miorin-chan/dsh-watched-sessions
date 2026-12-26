@@ -96,8 +96,8 @@ importers:
         specifier: 0.1.1
         version: 0.1.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@miorin/dsh-session-list':
-        specifier: 0.2.3
-        version: 0.2.3(9c459b5344f213ac8670ba41c2ba7aa4)
+        specifier: 0.2.4
+        version: 0.2.4(9c459b5344f213ac8670ba41c2ba7aa4)
       '@miorin/dsh-sidebar-anchors':
         specifier: 0.1.1
         version: 0.1.1(react@19.3.1)
@@ -953,8 +953,8 @@ packages:
       react-dom:
         optional: true
 
-  '@miorin/dsh-session-list@0.2.3':
-    resolution: {integrity: sha512-22ba1bKIGjImYhvTOZYLeyv/r7dZAZ598+7NtfPMFLDtVTV06pClAQdVn90rwcl3Qd/lanuYN5NSkP+sa9fgxA==}
+  '@miorin/dsh-session-list@0.2.4':
+    resolution: {integrity: sha512-TCHprgNSl5bP4IT8mFl0uhocV12v6Eyove7adPYr6pLts+q3pX6SYuML3+Yx5/sQecAa+P61w9WNRW8h+KSrcg==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       react: '>=19 <20'
@@ -1959,7 +1959,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@miorin/dsh-session-list@0.2.3(9c459b5344f213ac8670ba41c2ba7aa4)':
+  '@miorin/dsh-session-list@0.2.4(9c459b5344f213ac8670ba41c2ba7aa4)':
     dependencies:
       '@deepseek-ai/cordis': 4.2.2-alpha.3(@deepseek-ai/cordis-plugin-include@1.2.2-alpha.3)(@deepseek-ai/cordis-plugin-loader@1.2.2-alpha.3)
       '@deepseek-ai/dsh-api-session-controller': 0.4.0-alpha.1(2eb69a0f5be7464f799c03f9d8d1a454)
