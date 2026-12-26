@@ -17,7 +17,7 @@ The published artifacts bundle third-party code from these packages:
 
 ### Included via Workspace Packages
 
-#### `@miorin/dsh-session-list` (`0.2.2`) in `client.js`
+#### `@miorin/dsh-session-list` (`0.2.3`) in `client.js`
 
 - `src/WorkspaceBrowser.tsx` and `src/ConversationRow.tsx` adapt workspace browser and row presentation logic
   from DeepSeek Harness (`@deepseek-ai/dsh-client-ui-workspace`, `src/client/rows/WorkspaceBrowser.tsx`,

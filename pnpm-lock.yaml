@@ -87,8 +87,8 @@ importers:
         specifier: 0.1.3
         version: 0.1.3(react@19.3.1)
       '@miorin/dsh-session-list':
-        specifier: link:../../packages/dsh-session-list
-        version: link:../../packages/dsh-session-list
+        specifier: 0.2.3
+        version: 0.2.3(9c459b5344f213ac8670ba41c2ba7aa4)
       '@miorin/dsh-sidebar-anchors':
         specifier: 0.1.1
         version: 0.1.1(react@19.3.1)
@@ -920,6 +920,12 @@ packages:
     engines: {node: ^22.18.0 || >=24.11.0}
     peerDependencies:
       react: ^18.3.0 || ^19.0.0
+
+  '@miorin/dsh-session-list@0.2.3':
+    resolution: {integrity: sha512-22ba1bKIGjImYhvTOZYLeyv/r7dZAZ598+7NtfPMFLDtVTV06pClAQdVn90rwcl3Qd/lanuYN5NSkP+sa9fgxA==}
+    engines: {node: '>=22.18.0'}
+    peerDependencies:
+      react: '>=19 <20'
 
   '@miorin/dsh-sidebar-anchors@0.1.1':
     resolution: {integrity: sha512-ruvMKb5EE3N5gHXwSFEZJxt+M1Ma3uwa+5/Ekh+N3P1Sygpq3vrMyuZTAwkgQKwO8Vue8ROlHbPbidKTtiXjkA==}
@@ -1911,6 +1917,49 @@ snapshots:
   '@miorin/dsh-plugin-knobs-ui@0.1.3(react@19.3.1)':
     dependencies:
       react: 19.3.1
+
+  '@miorin/dsh-session-list@0.2.3(9c459b5344f213ac8670ba41c2ba7aa4)':
+    dependencies:
+      '@deepseek-ai/cordis': 4.2.2-alpha.3(@deepseek-ai/cordis-plugin-include@1.2.2-alpha.3)(@deepseek-ai/cordis-plugin-loader@1.2.2-alpha.3)
+      '@deepseek-ai/dsh-api-session-controller': 0.4.0-alpha.1(2eb69a0f5be7464f799c03f9d8d1a454)
+      '@deepseek-ai/dsh-api-workspace-controller': 0.4.0-alpha.1(4da98177aa9fbec6f604ddd5925bd955)
+      '@deepseek-ai/dsh-client-ui-sidebar': 0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)
+      '@deepseek-ai/dsh-client-ui-workspace': 0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)
+      '@deepseek-ai/dsh-session': 0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)(@deepseek-ai/dsh-llm@0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)(@deepseek-ai/dsh-error@0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)))
+      '@deepseek-ai/dsh-util-text-search': 0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)
+      '@deepseek-ai/dsh-util-values': 0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)
+      '@deepseek-ai/dsh-util-workspace-path': 0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)
+      clsx: 2.1.1
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@deepseek-ai/cordis-plugin-include'
+      - '@deepseek-ai/cordis-plugin-loader'
+      - '@deepseek-ai/dsh-agent'
+      - '@deepseek-ai/dsh-agent-default-model'
+      - '@deepseek-ai/dsh-agent-preset-registry'
+      - '@deepseek-ai/dsh-api-gateway'
+      - '@deepseek-ai/dsh-attachment'
+      - '@deepseek-ai/dsh-client-connection'
+      - '@deepseek-ai/dsh-client-file-upload'
+      - '@deepseek-ai/dsh-commands'
+      - '@deepseek-ai/dsh-error'
+      - '@deepseek-ai/dsh-fs'
+      - '@deepseek-ai/dsh-host-directory-picker'
+      - '@deepseek-ai/dsh-llm'
+      - '@deepseek-ai/dsh-scope'
+      - '@deepseek-ai/dsh-session-data'
+      - '@deepseek-ai/dsh-session-persistence'
+      - '@deepseek-ai/dsh-session-projection'
+      - '@deepseek-ai/dsh-session-query'
+      - '@deepseek-ai/dsh-session-title'
+      - '@deepseek-ai/dsh-skill'
+      - '@deepseek-ai/dsh-storage-domain'
+      - '@deepseek-ai/dsh-subagent'
+      - '@deepseek-ai/dsh-typert-protocol'
+      - '@deepseek-ai/dsh-typert-registry'
+      - '@deepseek-ai/dsh-util-time'
+      - '@deepseek-ai/dsh-working-directory'
+      - '@deepseek-ai/dsh-workspace'
 
   '@miorin/dsh-sidebar-anchors@0.1.1(react@19.3.1)':
     dependencies:
