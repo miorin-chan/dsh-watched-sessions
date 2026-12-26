@@ -8,6 +8,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import {
+  provideAtlasPreferences,
+  resolveLocalStorage,
+  watchStorageKeys,
+} from '@miorin/dsh-client-preferences'
 import { getOverlayManager } from '@miorin/dsh-global-overlay'
 import { mountSessionList } from '@miorin/dsh-session-list'
 import { needsAttention } from '@miorin/dsh-session-list/attention'
@@ -36,11 +41,6 @@ const HEADER_UTILITIES_SLOT = 'conversation.session.header.utilities'
 const OVERLAY_SLOT = 'shell.overlay'
 
 declare const __WATCHED_STYLES__: string
-
-const liveStorage = {
-  getItem: (key: string) => window.localStorage.getItem(key),
-  setItem: (key: string, value: string) => { window.localStorage.setItem(key, value) },
-}
 
 function mountMenu(ctx: Context, watched: Watched, watchMode: WatchMode) {
   const labelWatched = ctx.locale.bind(NS)
@@ -76,15 +76,16 @@ function mountMenu(ctx: Context, watched: Watched, watchMode: WatchMode) {
 export const inject = ['locale', 'slots', 'contextMenus', 'workspaces', 'sessions', 'uiWorkspace']
 
 export function apply(ctx: Context): void {
-  const watched = createWatched(liveStorage)
-  const watchMode = createWatchMode(liveStorage)
+  const storage = resolveLocalStorage()
+  const watched = createWatched(storage)
+  const watchMode = createWatchMode(storage)
   const drafts = connectDrafts(ctx)
   const runtime = createRuntimeClient()
   const workspaceT = ctx.locale.bind('workspace')
   const dialog = getOverlayManager().register(NS)
 
   ctx.effect(() => () => { watched.dispose() }, `${NS}: atlas`)
-  ctx.provide(`atlas:${BUNDLE}#default-view`, { version: 1, view: watched.view })
+  provideAtlasPreferences(ctx, BUNDLE, 'default-view', { view: watched.view })
   ctx.effect(() => () => { dialog.dispose() }, `${NS}: dialog`)
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
   ctx.effect(() => {
@@ -95,16 +96,18 @@ export function apply(ctx: Context): void {
     }
   }, `${NS}: runtime`)
   ctx.effect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY || event.key === null) watched.sync()
-      if (event.key === DEFAULT_VIEW_STORAGE_KEY || event.key === null) watched.defaultView.sync()
-      if (event.key === WATCH_MODE_STORAGE_KEY || event.key === null) watchMode.sync()
-    }
+    const unwatch = watchStorageKeys(
+      [STORAGE_KEY, DEFAULT_VIEW_STORAGE_KEY, WATCH_MODE_STORAGE_KEY],
+      key => {
+        if (key === STORAGE_KEY || key === null) watched.sync()
+        if (key === DEFAULT_VIEW_STORAGE_KEY || key === null) watched.defaultView.sync()
+        if (key === WATCH_MODE_STORAGE_KEY || key === null) watchMode.sync()
+      },
+    )
     const removeArchived = () => watched.removeArchived(ctx.workspaces.list.getSnapshot().archivedSessionIds)
     removeArchived()
     const unsubscribe = ctx.workspaces.list.subscribe(removeArchived)
-    window.addEventListener('storage', onStorage)
-    return () => { window.removeEventListener('storage', onStorage); unsubscribe() }
+    return () => { unwatch(); unsubscribe() }
   }, `${NS}: preferences`)
 
   const headerInject = (): WatchedHeaderInjected => ({
