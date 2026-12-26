@@ -1,4 +1,5 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { fetchBridge, resolveTransportFetch } from '@miorin/dsh-http-bridge/client'
 import { isSessionRuntime, RUNTIME_PATH, type SessionRuntime } from '../lib/runtime.js'
 import type { WatchedTranslate } from './labels.js'
 
@@ -11,12 +12,6 @@ const STATUS_RACE_RETRY_BASE_MS = 400
 const MAX_STATUS_RACE_RETRIES = 4
 const DEFAULT_ERROR_RETRY_BASE_MS = 1_000
 const MAX_ERROR_RETRIES = 4
-
-type PageTransportFetch = (input: string, init: RequestInit) => Promise<Response>
-
-interface PageTransportGlobal {
-  __DSH_TRANSPORT__?: { fetch?: PageTransportFetch }
-}
 
 export type SessionRuntimeEntry =
   | { readonly status: 'loading' }
@@ -176,15 +171,15 @@ export function createRuntimeClient(options: RuntimeClientOptions = {}) {
   }
 
   async function requestRuntimes(ids: readonly SessionId[], signal: AbortSignal): Promise<Response> {
-    const transportFetch = usePageTransport ? (globalThis as PageTransportGlobal).__DSH_TRANSPORT__?.fetch : undefined
-    if (transportFetch !== undefined) {
-      return transportFetch(relativeRuntimePath(ids), { method: 'GET', signal, cache: 'no-store' })
-    }
-    return fetchImpl(runtimeUrl(readBaseURI(), ids), {
+    const hasTransport = usePageTransport
+      && typeof (globalThis as { __DSH_TRANSPORT__?: { fetch?: unknown } }).__DSH_TRANSPORT__?.fetch === 'function'
+    const target = hasTransport ? relativeRuntimePath(ids) : runtimeUrl(readBaseURI(), ids)
+    return fetchBridge(target, {
       method: 'GET',
       signal,
       credentials: 'same-origin',
       cache: 'no-store',
+      fetch: usePageTransport ? resolveTransportFetch() : fetchImpl,
     })
   }
 
