@@ -2,34 +2,35 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import {
+  assertEightLocaleParity,
+  createMemoryStorage,
+  createObservableSource,
+  createTestContext,
+  loadClientBundle,
+  type TestSlotRegistry,
+  type TestStoredSlotEntry,
+} from '@miorin/dsh-plugin-test-kit'
 
-let registration
-const listeners = new Map()
-const storeData = new Map<string, string>()
+const BUNDLE_URL = new URL('../client.js', import.meta.url)
+const BUNDLE_ID = '@miorin/dsh-watched-sessions'
+const listeners = new Map<string, (event?: unknown) => void>()
+const storage = createMemoryStorage()
 const WATCHED_KEY = 'dsh.watched-sessions.v1'
 const DEFAULT_VIEW_KEY = 'dsh.watched-sessions.default-view.v1'
 const LIST_VIEW_KEY = 'dsh.session-list-toggle.default-view.v1'
-const storage = {
-  getItem: (key: string) => storeData.get(key) ?? null,
-  setItem: (key: string, value: string) => { storeData.set(key, value) },
-}
-const saved = () => storeData.get(WATCHED_KEY) ?? null
+const saved = () => storage.getItem(WATCHED_KEY)
 const setSaved = (value: string | null) => {
-  if (value === null) storeData.delete(WATCHED_KEY)
-  else storeData.set(WATCHED_KEY, value)
+  if (value === null) storage.removeItem(WATCHED_KEY)
+  else storage.setItem(WATCHED_KEY, value)
 }
-globalThis.window = {
+;(globalThis as { window?: unknown }).window = {
   localStorage: storage,
-  addEventListener: (name, listener) => { listeners.set(name, listener) },
-  removeEventListener: (name, listener) => { if (listeners.get(name) === listener) listeners.delete(name) },
-  __ModuleLoader__: { load(entry) { registration = entry } },
+  addEventListener: (name: string, listener: (event?: unknown) => void) => { listeners.set(name, listener) },
+  removeEventListener: (name: string, listener: (event?: unknown) => void) => { if (listeners.get(name) === listener) listeners.delete(name) },
 }
-await import('../client.js')
-assert.equal(registration.id, '@miorin/dsh-watched-sessions')
 const require = createRequire(import.meta.url)
-const isPrimitives = (name: string) =>
-  name === '@deepseek-ai/dsh-client-ui-primitives' || name === '@deepseek-ai/dsh-client-ui-primitives/client'
-const plugin = registration.factory((name: string) => isPrimitives(name) ? {} : require(name))
+const { plugin } = loadClientBundle(BUNDLE_URL, { expectedId: BUNDLE_ID, primitives: {} })
 const {
   buildWatchModeCss,
   canWatch,
@@ -58,27 +59,11 @@ const {
 const ids = ['alpha', 'beta', 'gamma']
 const session = (id, extra = {}) => ({ id, blank: false, origin: 'session', ...extra })
 
-function observable(snapshot) {
-  const subscribers = new Set()
-  return {
-    getSnapshot: () => snapshot,
-    subscribe(listener) {
-      subscribers.add(listener)
-      return () => { subscribers.delete(listener) }
-    },
-    replace(next) {
-      snapshot = next
-      for (const listener of subscribers) listener()
-    },
-    listeners: subscribers,
-  }
-}
-
 function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {} } = {}) {
   const nativeStore = { spec: { persist: 'dsh.workspace.view.v5' }, create() {} }
   const hooks = Object.fromEntries(
     ['workspaceActionRequest', 'contextMenuOpener', 'directoryFlow', 'hostInfo', 'workspaceShortcuts', 'shortcuts']
-      .map(name => [name, observable(null)]),
+      .map(name => [name, createObservableSource(null)]),
   )
   const originalFunctions = Object.fromEntries(
     ['settleWorkspaceAction', 'startSession', 'open', 'searchSessions', 'requestSessionRename', 'notifyArchivedNotOpenable',
@@ -93,101 +78,83 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
     store: nativeStore,
     inject: () => ({ ...originalFunctions, searchSessions: nativeSearch, hooks, searchResultLimit: compatible ? 20 : undefined }),
   }
-  const effects = []
-  const injections = []
-  const slotListeners = new Map<string, Set<() => void>>()
-  const eventListeners = new Map<string, Set<() => void>>()
+  const injections: Array<{ names: readonly string[]; apply: (scope: any) => void }> = []
   const menu = new Map()
-  const entries = startEmpty ? [] : [native]
-  const labels = new Map()
-  const workspace = observable({ archivedSessionIds: [] })
+  const sessions = createObservableSource({ byId: Object.fromEntries(ids.map(id => [id, session(id)])) })
+  const workspace = createObservableSource({ archivedSessionIds: [] as string[] })
   const openedSessions: string[] = []
-  const services = new Map<string, unknown>()
+  const ctx = createTestContext({
+    activeLocale: 'en',
+    services: {
+      sessions: { list: sessions },
+      workspaces: { list: workspace },
+      uiWorkspace: { openSession: (id: string) => { openedSessions.push(id) } },
+      contextMenus: {
+        register(item) {
+          menu.set(item.id, item)
+          return () => { menu.delete(item.id) }
+        },
+      },
+    },
+  })
+  const baseSlots = Object.getPrototypeOf(ctx.slots) as TestSlotRegistry
+  const scopedSlots = ctx.slots
+  const flatten = (entry: TestStoredSlotEntry) => (
+    entry.options === native ? native : { ...entry.options, options: entry.options, component: entry.component }
+  )
+  const bySlot = (slotName = 'sidebar.workspaces') => baseSlots.entries(slotName).map(flatten)
+  const slotAdapter = Object.assign(Object.create(scopedSlots), {
+    spec: (name: string) => bySlot().find(entry => entry.children?.[name])?.children[name],
+    entries: (slotName = 'sidebar.workspaces') => bySlot(slotName),
+    entriesOfSlot: (slotName = 'sidebar.workspaces') => baseSlots.entriesOfSlot(slotName).slice(0, 1).map(flatten),
+    subscribe: (slotName: string, listener: () => void) => baseSlots.subscribe(slotName, listener),
+    inject: (slotName: string, apply: () => void) => scopedSlots.inject(slotName, apply),
+    register: (options: any, component: any) => scopedSlots.register(options, component),
+  })
+  Object.defineProperty(ctx, 'slots', { get: () => slotAdapter, enumerable: true, configurable: true })
+
+  const baseProvide = ctx.provide.bind(ctx)
+  ctx.provide = (name: string, service: unknown) => {
+    baseProvide(name, service)
+    ctx.effect(() => () => { if (ctx.get(name) === service) ctx.removeService(name) })
+  }
+  const baseInject = ctx.inject.bind(ctx)
+  ctx.inject = (names, apply) => {
+    injections.push({ names: Array.isArray(names) ? names : [...(names.required ?? [])], apply })
+    const dispose = baseInject(names, apply)
+    // Match Cordis ForkScope.dispose() expected by @miorin/dsh-session-list's archiveSource.
+    return Object.assign(dispose, { dispose })
+  }
+  const baseRegisterLocale = ctx.locale.register.bind(ctx.locale)
+  ctx.locale.register = ((name: string, dictionaries: any) => {
+    assertEightLocaleParity(dictionaries)
+    return baseRegisterLocale(name, dictionaries)
+  }) as typeof ctx.locale.register
+
+  let removeNative: (() => void) | undefined
+  function mountNative() {
+    if (!removeNative) removeNative = baseSlots.register(native, native.component)
+  }
+  function unmountNative() {
+    const dispose = removeNative
+    removeNative = undefined
+    dispose?.()
+  }
   function changed(slotName = 'sidebar.workspaces') {
-    for (const listener of slotListeners.get(slotName) ?? []) listener()
+    const bump = baseSlots.register({ name: slotName, priority: 1e9 }, () => null)
+    bump()
   }
-  function emit(eventName: string) {
-    for (const listener of eventListeners.get(eventName) ?? []) listener()
-  }
-  const bySlot = (slotName = 'sidebar.workspaces') => entries.filter(entry => (entry.options?.name ?? entry.name) === slotName)
-  const ctx = {
-    provide(name: string, service: unknown) {
-      services.set(name, service)
-      effects.push(() => { if (services.get(name) === service) services.delete(name) })
-    },
-    inject(names, apply) { injections.push({ names, apply }) },
-    get: (name: string) => services.get(name),
-    on(eventName: string, listener: () => void) {
-      let group = eventListeners.get(eventName)
-      if (!group) {
-        group = new Set()
-        eventListeners.set(eventName, group)
-      }
-      group.add(listener)
-      return () => {
-        group.delete(listener)
-        if (group.size === 0) eventListeners.delete(eventName)
-      }
-    },
-    effect(apply) {
-      const dispose = apply()
-      effects.push(dispose)
-      return dispose
-    },
-    sessions: { list: observable({ byId: Object.fromEntries(ids.map(id => [id, session(id)])) }) },
-    workspaces: { list: workspace },
-    uiWorkspace: { openSession: (id: string) => { openedSessions.push(id) } },
-    locale: {
-      bind: () => name => name,
-      register(name, dictionaries) {
-        assert.equal(Object.keys(dictionaries).length, 8)
-        const baseKeys = Object.keys(dictionaries.en).sort()
-        for (const [locale, dict] of Object.entries(dictionaries)) {
-          assert.deepEqual(Object.keys(dict).sort(), baseKeys, `locale ${locale} keys`)
-        }
-        labels.set(name, dictionaries)
-        return () => { labels.delete(name) }
-      },
-    },
-    slots: {
-      spec: name => bySlot().find(entry => entry.children?.[name])?.children[name],
-      entries: (slotName = 'sidebar.workspaces') => bySlot(slotName),
-      entriesOfSlot: (slotName = 'sidebar.workspaces') =>
-        bySlot(slotName).toSorted((a, b) => (a.options?.priority ?? 0) - (b.options?.priority ?? 0)).slice(0, 1),
-      subscribe(slotName, listener) {
-        let group = slotListeners.get(slotName)
-        if (!group) {
-          group = new Set()
-          slotListeners.set(slotName, group)
-        }
-        group.add(listener)
-        return () => {
-          group.delete(listener)
-          if (group.size === 0) slotListeners.delete(slotName)
-        }
-      },
-      inject(_name, apply) { effects.push(apply()) },
-      register(options, component) {
-        const mounted = { options, component, ...options }
-        entries.push(mounted)
-        return () => { entries.splice(entries.indexOf(mounted), 1) }
-      },
-    },
-    contextMenus: {
-      register(item) {
-        menu.set(item.id, item)
-        return () => { menu.delete(item.id) }
-      },
-    },
-  }
+  if (!startEmpty) mountNative()
   return {
-    ctx, native, entries, bySlot, menu, labels, workspace, openedSessions, slotListeners, eventListeners, changed, emit, injections, services,
-    stop() { for (const dispose of effects.reverse()) dispose() },
+    ctx, native, bySlot, menu, workspace, openedSessions, changed,
+    emit: (eventName: string) => ctx.emit(eventName),
+    injections, mountNative, unmountNative,
+    stop() { ctx.disposeSync() },
   }
 }
 
 test('restores stored sessions, preserves visible order, and persists removals', () => {
-  storeData.clear()
+  storage.clear()
   setSaved('["beta",null,"alpha","beta",42,""]')
   const watched = createWatched(storage)
   const changes = []
@@ -203,7 +170,7 @@ test('restores stored sessions, preserves visible order, and persists removals',
 })
 
 test('menu reordering skips unavailable sessions and keeps focus notices out of storage', () => {
-  storeData.clear()
+  storage.clear()
   setSaved('["alpha","unavailable","beta"]')
   const watched = createWatched(storage)
   const visible = id => id !== 'unavailable'
@@ -236,11 +203,11 @@ test('ignores missing, blank, subagent, side and archived sessions when offering
 })
 
 test('mounts right-header pill (-60) and centered WatchedDialog without exposing private watchedSummary', () => {
-  storeData.clear()
+  storage.clear()
   setSaved('["beta","alpha","missing"]')
   const f = fixture()
   const sessions = f.ctx.sessions.list
-  sessions.replace({
+  sessions.set({
     ids: ['alpha', 'beta'],
     byId: {
       alpha: session('alpha', { title: 'Alpha chat', updatedAt: 1000 }),
@@ -271,10 +238,10 @@ test('mounts right-header pill (-60) and centered WatchedDialog without exposing
     Tooltip: (props: Record<string, unknown>) => react.createElement('span', { 'data-tooltip': props.label }, props.children),
     relativeTime: () => ({ unit: 'now', n: 0 }),
   }
-  const uiPlugin = registration.factory((name: string) => {
-    if (name === 'react') return react
-    if (isPrimitives(name)) return fakePrimitives
-    return require(name)
+  const { plugin: uiPlugin } = loadClientBundle(BUNDLE_URL, {
+    expectedId: BUNDLE_ID,
+    react,
+    primitives: fakePrimitives,
   })
   uiPlugin.apply(f.ctx)
   try {
@@ -363,7 +330,7 @@ test('mounts right-header pill (-60) and centered WatchedDialog without exposing
 })
 
 test('waits for the native browser and shares its view store and menu actions', () => {
-  storeData.clear()
+  storage.clear()
   const f = fixture({ startEmpty: true })
   plugin.apply(f.ctx)
   try {
@@ -372,9 +339,8 @@ test('waits for the native browser and shares its view store and menu actions', 
     assert.equal(f.bySlot('plugins.bundle.config')[0].options.key, '@miorin/dsh-watched-sessions')
     assert.equal(f.bySlot('plugins.detail.section').length, 0)
     assert.equal(f.bySlot('shell.overlay').length, 1)
-    assert.equal(f.eventListeners.get('connection/reset')?.size, 1)
-    f.entries.push(f.native)
-    f.changed()
+    assert.equal(f.ctx.eventListenerCount, 1)
+    f.mountNative()
     const replacement = f.ctx.slots.entriesOfSlot()[0]
     assert.notEqual(replacement, f.native)
     assert.equal(replacement.store, f.native.store)
@@ -387,35 +353,37 @@ test('waits for the native browser and shares its view store and menu actions', 
     assert.deepEqual(action.resolve({ sessionId: 'missing' }), [])
     const alpha = { sessionId: 'alpha', displayTitle: 'Alpha' }
     const beta = { sessionId: 'beta', displayTitle: 'Beta' }
-    assert.equal(action.resolve(alpha)[0].label, 'watch')
+    assert.equal(action.resolve(alpha)[0].label, 'Watch')
     action.resolve(alpha)[0].run()
     assert.equal(saved(), '["alpha"]')
-    assert.deepEqual(action.resolve(alpha).map(item => item.label), ['unwatch'])
+    assert.deepEqual(action.resolve(alpha).map(item => item.label), ['Stop watching'])
 
     // Storage event turning on watch mode swaps context-menu action labels immediately.
-    storeData.set(WATCH_MODE_STORAGE_KEY, 'true')
-    listeners.get('storage')({ key: WATCH_MODE_STORAGE_KEY })
+    storage.setItem(WATCH_MODE_STORAGE_KEY, 'true')
+    listeners.get('storage')?.({ key: WATCH_MODE_STORAGE_KEY })
     assert.equal(replacement.inject().section.watchMode.getSnapshot(), true)
-    assert.equal(action.resolve(alpha)[0].label, 'watchUnwatch')
-    assert.equal(action.resolve(beta)[0].label, 'watchWatch')
-    storeData.set(WATCH_MODE_STORAGE_KEY, 'false')
-    listeners.get('storage')({ key: WATCH_MODE_STORAGE_KEY })
+    assert.equal(action.resolve(alpha)[0].label, 'Remove from Watches')
+    assert.equal(action.resolve(beta)[0].label, 'Add to Watches')
+    storage.setItem(WATCH_MODE_STORAGE_KEY, 'false')
+    listeners.get('storage')?.({ key: WATCH_MODE_STORAGE_KEY })
 
     action.resolve(beta)[0].run()
-    assert.deepEqual(action.resolve(alpha).map(item => item.label), ['unwatch', 'moveDown'])
-    assert.deepEqual(action.resolve(beta).map(item => item.label), ['unwatch', 'moveUp'])
+    assert.deepEqual(action.resolve(alpha).map(item => item.label), ['Stop watching', 'Move down'])
+    assert.deepEqual(action.resolve(beta).map(item => item.label), ['Stop watching', 'Move up'])
     action.resolve(alpha)[1].run()
     assert.equal(saved(), '["beta","alpha"]')
     action.resolve(alpha)[0].run()
     assert.equal(saved(), '["beta"]')
-    f.workspace.replace({ archivedSessionIds: ['beta'] })
+    f.workspace.set({ archivedSessionIds: ['beta'] })
     assert.equal(saved(), '[]')
     assert.deepEqual(action.resolve({ sessionId: 'beta' }), [])
   } finally {
     f.stop()
   }
-  assert.deepEqual(f.entries, [f.native])
-  assert.equal(f.menu.size + f.labels.size + f.slotListeners.size + f.eventListeners.size + f.workspace.listeners.size + listeners.size, 0)
+  assert.deepEqual(f.bySlot('sidebar.workspaces'), [f.native])
+  assert.equal(f.menu.size + f.ctx.locale.namespaceCount + f.ctx.slots.listenerCount + f.ctx.eventListenerCount + f.workspace.listenerCount + listeners.size, 0)
+  f.unmountNative()
+  f.ctx.assertClean([f.workspace, f.ctx.sessions.list])
 })
 
 const bodyPage = { items: [{ sessionId: 'alpha', snippet: 'Body match' }], hasMore: false }
@@ -470,9 +438,9 @@ test('keeps the original body callback and looks up only the optional searchHist
     assert.equal(searchSessions, nativeSearch)
     assert.equal(replacement.inject().searchHistory, searchHistory)
     assert.equal(searchHistory('Earlier name', new AbortController().signal, 'all'), undefined)
-    f.services.set(key, { search() { assert.fail('legacy combined search cannot be called') } })
+    f.ctx.setService(key, { search() { assert.fail('legacy combined search cannot be called') } })
     assert.equal(searchHistory('Earlier name', new AbortController().signal, 'all'), undefined)
-    f.services.set(key, {
+    f.ctx.setService(key, {
       page: historyPage,
       async searchHistory(...args) {
         providerCalls.push(args)
@@ -489,7 +457,7 @@ test('keeps the original body callback and looks up only the optional searchHist
       assert.equal(nativeCalls.at(-1)[0], 'Earlier name')
       assert.ok(nativeCalls.at(-1)[1] instanceof AbortSignal)
     }
-    f.services.delete(key)
+    f.ctx.removeService(key)
     const run = launchSearch({ body: searchSessions, history: searchHistory })
     await flushSearch()
     assert.deepEqual(run.updates, [{ body: { status: 'ready', ...bodyPage } }])
@@ -640,7 +608,7 @@ test('cancellation aborts both lanes and drops late replies after a query or arc
 })
 
 test('keeps the native view active when its binding is incompatible', () => {
-  storeData.clear()
+  storage.clear()
   const f = fixture({ compatible: false })
   plugin.apply(f.ctx)
   try {
@@ -652,10 +620,10 @@ test('keeps the native view active when its binding is incompatible', () => {
 })
 
 test('restores only valid watched defaults and keeps the ordinary list and Watch Mode independent', () => {
-  storeData.clear()
+  storage.clear()
   setSaved('["alpha","beta"]')
-  storeData.set(LIST_VIEW_KEY, 'attention')
-  storeData.set(WATCH_MODE_STORAGE_KEY, 'true')
+  storage.setItem(LIST_VIEW_KEY, 'attention')
+  storage.setItem(WATCH_MODE_STORAGE_KEY, 'true')
   assert.equal(createWatched(storage).getSnapshot().view, 'all')
   for (const value of ['all', 'collapsed', 'attention']) {
     const watched = createWatched(storage)
@@ -663,31 +631,29 @@ test('restores only valid watched defaults and keeps the ordinary list and Watch
     assert.equal(watched.defaultView.set(value), true)
     assert.equal(watched.defaultView.getSnapshot(), value)
     assert.equal(watched.getSnapshot(), current)
-    assert.equal(storeData.get(DEFAULT_VIEW_KEY), value)
+    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), value)
     const reopened = createWatched(storage)
     assert.equal(reopened.getSnapshot().view, value)
     reopened.cycleView()
-    assert.equal(storeData.get(DEFAULT_VIEW_KEY), value)
+    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), value)
   }
   for (const value of ['', 'inactive', 'toString', '__proto__', '"collapsed"', 'ATTENTION']) {
-    storeData.set(DEFAULT_VIEW_KEY, value)
+    storage.setItem(DEFAULT_VIEW_KEY, value)
     const watched = createWatched(storage)
     assert.equal(watched.getSnapshot().view, 'all', value)
     assert.equal(watched.defaultView.getSnapshot(), 'all')
     assert.equal(watched.defaultView.set(value), false)
     assert.equal(watched.defaultView.getSnapshot(), 'all')
-    assert.equal(storeData.get(DEFAULT_VIEW_KEY), value)
+    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), value)
   }
   assert.equal(saved(), '["alpha","beta"]')
-  assert.equal(storeData.get(LIST_VIEW_KEY), 'attention')
-  assert.equal(storeData.get(WATCH_MODE_STORAGE_KEY), 'true')
+  assert.equal(storage.getItem(LIST_VIEW_KEY), 'attention')
+  assert.equal(storage.getItem(WATCH_MODE_STORAGE_KEY), 'true')
 })
 
 test('an inaccessible client store falls back to all and cannot accept a new default', () => {
-  const blocked = {
-    getItem() { throw new Error('blocked') },
-    setItem() { throw new Error('quota') },
-  }
+  const blocked = createMemoryStorage()
+  blocked.setBlocked(true)
   for (const source of [undefined, blocked]) {
     const watched = createWatched(source)
     assert.equal(watched.getSnapshot().view, 'all')
@@ -699,26 +665,23 @@ test('an inaccessible client store falls back to all and cannot accept a new def
 })
 
 test('samples the default at apply and keeps the page view through storage events and sidebar remounts', () => {
-  storeData.clear()
+  storage.clear()
   setSaved('["alpha"]')
-  storeData.set(DEFAULT_VIEW_KEY, 'collapsed')
+  storage.setItem(DEFAULT_VIEW_KEY, 'collapsed')
   const f = fixture({ startEmpty: true })
   plugin.apply(f.ctx)
   try {
-    storeData.set(DEFAULT_VIEW_KEY, 'attention')
-    listeners.get('storage')({ key: DEFAULT_VIEW_KEY })
-    f.entries.push(f.native)
-    f.changed()
+    storage.setItem(DEFAULT_VIEW_KEY, 'attention')
+    listeners.get('storage')?.({ key: DEFAULT_VIEW_KEY })
+    f.mountNative()
     const watched = f.ctx.slots.entriesOfSlot()[0].inject().section.watched
     assert.equal(watched.getSnapshot().view, 'collapsed')
     assert.equal(watched.defaultView.getSnapshot(), 'attention')
     watched.cycleView()
     assert.equal(watched.defaultView.set('collapsed'), true)
-    f.entries.splice(f.entries.indexOf(f.native), 1)
-    f.changed()
+    f.unmountNative()
     assert.equal(f.bySlot().length, 0)
-    f.entries.push(f.native)
-    f.changed()
+    f.mountNative()
     const remounted = f.ctx.slots.entriesOfSlot()[0].inject().section.watched
     assert.equal(remounted.getSnapshot().view, 'attention')
     remounted.watch('beta', 'Beta')
@@ -726,11 +689,11 @@ test('samples the default at apply and keeps the page view through storage event
     remounted.cycleView()
     remounted.place('gamma')
     assert.equal(remounted.getSnapshot().view, 'all')
-    assert.equal(storeData.get(DEFAULT_VIEW_KEY), 'collapsed')
+    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'collapsed')
     assert.equal(createWatched(storage).getSnapshot().view, 'collapsed')
     remounted.cycleView()
-    storeData.clear()
-    listeners.get('storage')({ key: null })
+    storage.clear()
+    listeners.get('storage')?.({ key: null })
     assert.equal(remounted.defaultView.getSnapshot(), 'all')
     assert.equal(remounted.getSnapshot().view, 'collapsed')
   } finally {
@@ -739,7 +702,7 @@ test('samples the default at apply and keeps the page view through storage event
 })
 
 test('cycles the header view, reopens it for new sessions, and keeps it out of storage', () => {
-  storeData.clear()
+  storage.clear()
   setSaved('["alpha","beta"]')
   const watched = createWatched(storage)
   const views = []
@@ -801,7 +764,7 @@ test('needs attention matches the session list toggle criterion', () => {
 })
 
 test('passes the optional draft service to the browser and releases it', () => {
-  storeData.clear()
+  storage.clear()
   const f = fixture()
   plugin.apply(f.ctx)
   try {
@@ -872,12 +835,10 @@ test('renders the watched section header aligned with sidebar section headers', 
     ...require('react'),
     useId: () => `:watched-${nextId++}:`,
   }
-  const areaPlugin = registration.factory((name: string) => {
-    if (name === 'react') return react
-    if (isPrimitives(name)) {
-      return { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub }
-    }
-    return require(name)
+  const { plugin: areaPlugin } = loadClientBundle(BUNDLE_URL, {
+    expectedId: BUNDLE_ID,
+    react,
+    primitives: { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub },
   })
   const Area = areaPlugin.__test.WatchedArea
   const drag = {
@@ -976,7 +937,7 @@ test('renders the watched section header aligned with sidebar section headers', 
 })
 
 test('persists watch mode preference and handles storage failures', () => {
-  storeData.clear()
+  storage.clear()
   const wm = createWatchMode(storage)
   assert.equal(wm.getSnapshot(), false)
   let notifications = 0
@@ -985,20 +946,19 @@ test('persists watch mode preference and handles storage failures', () => {
   assert.equal(notifications, 0)
   assert.equal(wm.setEnabled(true), true)
   assert.equal(notifications, 1)
-  assert.equal(storeData.get(WATCH_MODE_STORAGE_KEY), 'true')
-  storeData.set(WATCH_MODE_STORAGE_KEY, 'false')
+  assert.equal(storage.getItem(WATCH_MODE_STORAGE_KEY), 'true')
+  storage.setItem(WATCH_MODE_STORAGE_KEY, 'false')
   wm.sync()
   assert.equal(wm.getSnapshot(), false)
   assert.equal(notifications, 2)
   unsub()
 
-  const broken = createWatchMode({
-    getItem() { throw new Error('blocked') },
-    setItem() { throw new Error('quota') },
-  })
-  assert.equal(broken.getSnapshot(), false)
-  assert.equal(broken.setEnabled(true), false)
-  assert.equal(broken.getSnapshot(), true)
+  const broken = createMemoryStorage()
+  broken.setBlocked(true)
+  const brokenMode = createWatchMode(broken)
+  assert.equal(brokenMode.getSnapshot(), false)
+  assert.equal(brokenMode.setEnabled(true), false)
+  assert.equal(brokenMode.getSnapshot(), true)
 })
 
 test('formats elapsed durations compactly across units', () => {
@@ -1136,7 +1096,7 @@ test('resets failed/in-flight runtime requests on connection/reset and supports 
 
   // Host connection/reset emits runtime.reset() cleanly for active subscribers.
   failMode = true
-  storeData.clear()
+  storage.clear()
   const f = fixture()
   plugin.apply(f.ctx)
   try {
@@ -1233,12 +1193,10 @@ test('switches icons, titles, and overlay CSS in watch mode', () => {
     ...require('react'),
     useId: () => `:watch-${nextId++}:`,
   }
-  const uiPlugin = registration.factory((name: string) => {
-    if (name === 'react') return react
-    if (isPrimitives(name)) {
-      return { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub }
-    }
-    return require(name)
+  const { plugin: uiPlugin } = loadClientBundle(BUNDLE_URL, {
+    expectedId: BUNDLE_ID,
+    react,
+    primitives: { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub },
   })
 
   const shouldExpand = (type: unknown) =>
@@ -1307,22 +1265,20 @@ test('the shared detail panel saves only the next view and reports failed writes
     useState: () => [failed, (next: boolean) => { failed = next }],
     useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
   }
-  const uiPlugin = registration.factory((name: string) => {
-    if (name === 'react') return react
-    if (isPrimitives(name)) {
-      return { Switch, SegmentedControl, IconPanelLeftOutlineMedium: () => null, IconClockOutlineMedium: () => null }
-    }
-    return require(name)
+  const { plugin: uiPlugin } = loadClientBundle(BUNDLE_URL, {
+    expectedId: BUNDLE_ID,
+    react,
+    primitives: { Switch, SegmentedControl, IconPanelLeftOutlineMedium: () => null, IconClockOutlineMedium: () => null },
   })
 
-  storeData.clear()
-  storeData.set(DEFAULT_VIEW_KEY, 'collapsed')
+  storage.clear()
+  storage.setItem(DEFAULT_VIEW_KEY, 'collapsed')
   const f = fixture()
   uiPlugin.apply(f.ctx)
   t.after(() => f.stop())
   const { watched, watchMode } = f.ctx.slots.entriesOfSlot()[0].inject().section
   const [config] = f.bySlot('plugins.bundle.config')
-  const dictionaries = f.labels.get(config.locale)
+  const dictionaries = f.ctx.locale.getNamespace(config.locale)!
   const render = (locale = 'zh', view = 'page') => expandNode(config.component({
     view, t: (key: string) => dictionaries[locale][key],
   }), type => type === uiPlugin.__test.WatchedSettings || isKnobComponent(type)) as ElementNode
@@ -1354,13 +1310,13 @@ test('the shared detail panel saves only the next view and reports failed writes
   assert.match(settingsCss, /@container \(max-width:\s*440px\)/)
   assert.match(settingsCss, /@container \(max-width:\s*520px\)/)
 
-  const save = t.mock.method(storage, 'setItem', () => { throw new Error('quota') })
+  storage.setBlocked({ write: true })
   control(settings).onChange('attention')
   const rejected = render()
   assert.equal(control(rejected).value, 'collapsed')
-  assert.equal(storeData.get(DEFAULT_VIEW_KEY), 'collapsed')
+  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'collapsed')
   assert.equal(findElement(rejected, element => element.props?.role === 'alert')?.props?.children, '未能保存设置。')
-  save.mock.restore()
+  storage.setBlocked(false)
   control(rejected).onChange('attention')
   assert.equal(control(render()).value, 'attention')
   assert.equal(findElement(render(), element => element.props?.role === 'alert'), undefined)
@@ -1434,7 +1390,7 @@ test('publishes deduplicated ordinary list scope, resets on teardown, and clears
   assert.equal(notifications, 3)
 
   // mountSessionList exposes ordinaryListScope on the replacement slot and clears it on unload.
-  storeData.clear()
+  storage.clear()
   const f = fixture()
   plugin.apply(f.ctx)
   const injectedScope = f.ctx.slots.entriesOfSlot()[0].inject().ordinaryListScope
@@ -1495,7 +1451,7 @@ test('publishes deduplicated ordinary list scope, resets on teardown, and clears
 })
 
 test('Atlas device view distinguishes inherited all from explicit, switches live view on write, and releases on unload', () => {
-  storeData.clear()
+  storage.clear()
   const decl = JSON.parse(readFileSync(new URL('../atlas/settings.json', import.meta.url), 'utf8'))
   assert.deepEqual(decl.preferences, [{ id: 'view', scope: 'device', values: ['all', 'collapsed', 'attention'] }])
   assert.deepEqual(decl.items.map((i: { id: string; control: string }) => [i.id, i.control]), [
@@ -1504,7 +1460,7 @@ test('Atlas device view distinguishes inherited all from explicit, switches live
   const f = fixture()
   plugin.apply(f.ctx)
   const key = 'atlas:@miorin/dsh-watched-sessions#default-view'
-  const svc = f.services.get(key) as { version: number; view: { read(): any; write(v: any): void; subscribe(fn: () => void): () => void } }
+  const svc = f.ctx.get(key) as { version: number; view: { read(): any; write(v: any): void; subscribe(fn: () => void): () => void } }
   assert.equal(svc?.version, 1)
   assert.deepEqual(svc.view.read(), { state: 'inherited', value: 'all' })
 
@@ -1512,13 +1468,13 @@ test('Atlas device view distinguishes inherited all from explicit, switches live
   const unsub = svc.view.subscribe(() => events.push(svc.view.read()))
   // Explicit 'all' notifies Atlas subscribers; same-origin removal restores inherited 'all'.
   svc.view.write('all')
-  assert.equal(storeData.get(DEFAULT_VIEW_KEY), 'all')
-  storeData.delete(DEFAULT_VIEW_KEY)
+  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'all')
+  storage.removeItem(DEFAULT_VIEW_KEY)
   listeners.get('storage')?.({ key: DEFAULT_VIEW_KEY })
   // Explicit 'collapsed' writes without touching session-list-toggle key.
   svc.view.write('collapsed')
-  assert.equal(storeData.get(DEFAULT_VIEW_KEY), 'collapsed')
-  assert.equal(storeData.get(LIST_VIEW_KEY), undefined)
+  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'collapsed')
+  assert.equal(storage.getItem(LIST_VIEW_KEY), null)
   assert.deepEqual(events, [
     { state: 'explicit', value: 'all' },
     { state: 'inherited', value: 'all' },
@@ -1530,10 +1486,10 @@ test('Atlas device view distinguishes inherited all from explicit, switches live
   for (const invalid of ['', 'All', '__proto__', null, 123]) {
     assert.throws(() => svc.view.write(invalid), /Invalid/)
   }
-  storeData.set(DEFAULT_VIEW_KEY, 'broken')
+  storage.setItem(DEFAULT_VIEW_KEY, 'broken')
   assert.deepEqual(svc.view.read(), { state: 'unavailable', reason: 'invalid' })
   assert.throws(() => svc.view.write('attention'), /unavailable/)
-  storeData.set(DEFAULT_VIEW_KEY, 'collapsed')
+  storage.setItem(DEFAULT_VIEW_KEY, 'collapsed')
 
   // Direct createWatched unit check: Atlas write updates live section immediately while native defaultView.set keeps live view alone.
   const watched = createWatched(storage)
@@ -1544,7 +1500,7 @@ test('Atlas device view distinguishes inherited all from explicit, switches live
   assert.equal(watched.getSnapshot().view, 'all')
 
   f.stop()
-  assert.equal(f.services.has(key), false)
+  assert.equal(f.ctx.get(key), undefined)
   assert.deepEqual(svc.view.read(), { state: 'unavailable', reason: 'inactive' })
   assert.throws(() => svc.view.write('all'), /Inactive/)
   assert.throws(() => svc.view.subscribe(() => {}), /Inactive/)
