@@ -809,9 +809,6 @@ function expandNode(node: unknown, shouldExpand: (type: unknown) => boolean): un
   }
 }
 
-/** Expand the shared knob layout components so tests see the native controls they place. */
-const isKnobComponent = (type: unknown) => typeof type === 'function' && ['KnobsPanel', 'KnobRow'].includes(type.name)
-
 function collectElements(node: unknown, match: (element: ElementNode) => boolean, found: ElementNode[] = []): ElementNode[] {
   if (Array.isArray(node)) {
     for (const child of node) collectElements(child, match, found)
@@ -840,14 +837,14 @@ test('renders the watched section header aligned with sidebar section headers', 
     react,
     primitives: { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub },
   })
-  const Area = areaPlugin.__test.WatchedArea
+  const { Fold, WatchedArea: Area } = areaPlugin.__test
   const drag = {
     source: null, overTop: false, overList: false, marker: undefined,
     hoverTop: () => false, leaveTop: () => {}, dropTop: () => false,
     beginTop: () => {}, endTop: () => {}, beginList: () => {}, endList: () => false,
     hoverList: () => false, leaveList: () => {}, dropList: () => false,
   }
-  const shouldExpand = (type: unknown) => type === TooltipStub || (typeof type === 'function' && type.name === 'Fold')
+  const shouldExpand = (type: unknown) => type === TooltipStub || type === Fold
   const renderArea = (view: 'all' | 'collapsed' | 'attention', onCycleView: () => void, attention = new Set(['alpha'])) => {
     nextId = 0
     return expandNode(Area({
@@ -1199,8 +1196,8 @@ test('switches icons, titles, and overlay CSS in watch mode', () => {
     primitives: { HoverCardGroup: ({ children }: { children?: unknown }) => children, Tooltip: TooltipStub },
   })
 
-  const shouldExpand = (type: unknown) =>
-    type === TooltipStub || (typeof type === 'function' && ['Fold', 'EyeIcon', 'WatchIcon'].includes(type.name))
+  const { EyeIcon, Fold, WatchIcon } = uiPlugin.__test
+  const shouldExpand = (type: unknown) => [TooltipStub, Fold, EyeIcon, WatchIcon].includes(type)
 
   const dragAdding = {
     source: { origin: 'list', id: 'beta' }, overTop: false, overList: false, marker: undefined,
@@ -1281,7 +1278,7 @@ test('the shared detail panel saves only the next view and reports failed writes
   const dictionaries = f.ctx.locale.getNamespace(config.locale)!
   const render = (locale = 'zh', view = 'page') => expandNode(config.component({
     view, t: (key: string) => dictionaries[locale][key],
-  }), type => type === uiPlugin.__test.WatchedSettings || isKnobComponent(type)) as ElementNode
+  }), type => type !== Switch && type !== SegmentedControl) as ElementNode
   const control = (settings: ElementNode) => {
     const row = findElement(settings, element => element.props?.['data-dsh-default-view'] === '')
     assert.equal(row?.props?.['data-knobs-wrap'], 'wide')

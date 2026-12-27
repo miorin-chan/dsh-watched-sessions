@@ -32,7 +32,7 @@ import { createRuntimeClient, formatDuration } from './runtime'
 import { buildWatchModeCss, WatchModeOverlay, WatchedSettings } from './watch-mode-settings'
 import { createWatchMode, WATCH_MODE_STORAGE_KEY, type WatchMode } from './watch-mode'
 import { canWatch, createWatched, DEFAULT_VIEW_STORAGE_KEY, STORAGE_KEY, type Watched } from './watched'
-import { WatchedArea, WatchedReturnTarget } from './watched-area'
+import { EyeIcon, Fold, WatchedArea, WatchedReturnTarget, WatchIcon } from './watched-area'
 
 const BUNDLE = '@miorin/dsh-watched-sessions'
 const BROWSER_SLOT = 'sidebar.workspaces'
@@ -139,6 +139,8 @@ export function apply(ctx: Context): void {
 
 export const __test = {
   ...browserTests,
+  EyeIcon,
+  Fold,
   HEADER_ORDER,
   buildWatchModeCss,
   canWatch,
@@ -155,5 +157,6 @@ export const __test = {
   WatchedReturnTarget,
   WatchedSettings,
   WatchedShellOverlay,
+  WatchIcon,
   WatchModeOverlay,
 }

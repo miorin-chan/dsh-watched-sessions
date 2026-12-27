@@ -24,7 +24,7 @@ const WATCH_NEXT_LABEL = {
 } as const satisfies Record<WatchedView, WatchedLabel>
 
 /** Collapsed folds stay mounted so their height can animate; `inert` keeps their rows out of focus and hit tests. */
-function Fold({ id, open, children, className }: { id?: string; open: boolean; children: ReactNode; className?: string }) {
+export function Fold({ id, open, children, className }: { id?: string; open: boolean; children: ReactNode; className?: string }) {
   return (
     <div id={id} className={clsx(css.fold, className)} data-open={open ? '' : undefined} inert={open ? undefined : true}>
       <div className={css.foldInner}>{children}</div>
