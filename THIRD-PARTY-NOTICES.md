@@ -7,11 +7,11 @@ The published artifacts bundle third-party code from these packages:
 
 | Package | Version | License | Bundled in | Source |
 | --- | --- | --- | --- | --- |
-| `@deepseek-ai/dsh-api-workspace-controller` | `0.4.0-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/api/workspace-controller> |
-| `@deepseek-ai/dsh-client-ui-workspace` | `0.4.0-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/client/ui-workspace> |
-| `@deepseek-ai/dsh-util-text-search` | `0.4.0-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/text-search> |
-| `@deepseek-ai/dsh-util-values` | `0.4.0-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/values> |
-| `@deepseek-ai/dsh-util-workspace-path` | `0.4.0-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/workspace-path> |
+| `@deepseek-ai/dsh-api-workspace-controller` | `0.4.0-rc.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/api/workspace-controller> |
+| `@deepseek-ai/dsh-client-ui-workspace` | `0.4.0-rc.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/client/ui-workspace> |
+| `@deepseek-ai/dsh-util-text-search` | `0.4.0-rc.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/text-search> |
+| `@deepseek-ai/dsh-util-values` | `0.4.0-rc.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/values> |
+| `@deepseek-ai/dsh-util-workspace-path` | `0.4.0-rc.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/workspace-path> |
 | `clsx` | `2.1.1` | MIT | `client.js` | <https://github.com/lukeed/clsx> |
 | `fuzzysort` | `4.0.2` | MIT | `client.js` | <https://github.com/farzher/fuzzysort> |
 
