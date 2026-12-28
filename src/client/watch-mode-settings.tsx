@@ -5,13 +5,15 @@ import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
 import { useId, useState, useSyncExternalStore } from 'react'
 // @deepseek-ai/dsh-client-ui-workspace 0.3.0-rc.4, src/client/rows/Rows.module.css: rowResting, timestamp, time, hoverContent, hoverTime.
 import rowsCss from '@deepseek-ai/dsh-client-ui-workspace/src/client/rows/Rows.module.css'
+import iconSvg from '../../icon.svg'
 import type { WatchedTranslate } from './labels'
 import { WATCH_PLUGIN_ICON_DATA_URI, type WatchMode } from './watch-mode'
 import type { Watched, WatchedView } from './watched'
 import css from './watched.module.css'
 
-declare const __WATCHED_ICON__: string
-declare const __WATCHED_ICON_TRIMMED__: string
+const toSvgDataUrl = (svg: string): string => `data:image/svg+xml;base64,${btoa(svg)}`
+const WATCHED_ICON = toSvgDataUrl(iconSvg)
+const WATCHED_ICON_TRIMMED = toSvgDataUrl(iconSvg.trim())
 
 // @deepseek-ai/dsh-client-ui-plugin-manager 0.2.2-rc.5, lib/types/client/slot-contract.d.ts:
 // plugins.bundle.config.
@@ -121,5 +123,5 @@ export function WatchedSettings({ view, defaultView, watchMode, t }: {
 export function WatchModeOverlay({ useWatchMode }: PropsHooks<{ watchMode: import('@deepseek-ai/dsh-client-ui-slots').HostObservable<boolean> }>) {
   const enabled = useWatchMode(value => value)
   if (!enabled) return null
-  return <style data-dsh-watched-sessions-watch-mode-styles="">{buildWatchModeCss(__WATCHED_ICON__, __WATCHED_ICON_TRIMMED__)}</style>
+  return <style data-dsh-watched-sessions-watch-mode-styles="">{buildWatchModeCss(WATCHED_ICON, WATCHED_ICON_TRIMMED)}</style>
 }
