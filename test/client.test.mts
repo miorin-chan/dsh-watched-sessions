@@ -7,6 +7,7 @@ import {
   createMemoryStorage,
   createObservableSource,
   createTestContext,
+  installDomEnvironment,
   loadClientBundle,
   type TestSlotRegistry,
   type TestStoredSlotEntry,
@@ -115,17 +116,10 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
   })
   Object.defineProperty(ctx, 'slots', { get: () => slotAdapter, enumerable: true, configurable: true })
 
-  const baseProvide = ctx.provide.bind(ctx)
-  ctx.provide = (name: string, service: unknown) => {
-    baseProvide(name, service)
-    ctx.effect(() => () => { if (ctx.get(name) === service) ctx.removeService(name) })
-  }
   const baseInject = ctx.inject.bind(ctx)
   ctx.inject = (names, apply) => {
     injections.push({ names: Array.isArray(names) ? names : [...(names.required ?? [])], apply })
-    const dispose = baseInject(names, apply)
-    // Match Cordis ForkScope.dispose() expected by @miorin/dsh-session-list's archiveSource.
-    return Object.assign(dispose, { dispose })
+    return baseInject(names, apply)
   }
   const baseRegisterLocale = ctx.locale.register.bind(ctx.locale)
   ctx.locale.register = ((name: string, dictionaries: any) => {
@@ -1283,80 +1277,84 @@ test('switches icons, titles, and overlay CSS in watch mode', () => {
   assert.match(builtCss, /img\[src="a"\],\s*img\[src="b"\]/)
 })
 
-test('the shared detail panel saves only the next view and reports failed writes without changing selection', t => {
-  const Switch = () => null
-  const SegmentedControl = () => null
-  let failed = false
-  const react = {
-    ...require('react'),
-    useId: () => ':watched-settings:',
-    useState: () => [failed, (next: boolean) => { failed = next }],
-    useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
-  }
-  const { plugin: uiPlugin } = loadClientBundle(BUNDLE_URL, {
-    expectedId: BUNDLE_ID,
-    react,
-    primitives: { Switch, SegmentedControl, IconPanelLeftOutlineMedium: () => null, IconClockOutlineMedium: () => null },
-  })
-
+test('the shared detail panel saves only the next view and reports failed writes without changing selection', async t => {
   storage.clear()
   storage.setItem(DEFAULT_VIEW_KEY, 'collapsed')
+  const dom = installDomEnvironment({ fromUrl: import.meta.url })
+  Object.defineProperty(dom.window, 'localStorage', { value: storage, configurable: true })
+  const uiBundle = loadClientBundle(BUNDLE_URL, { expectedId: BUNDLE_ID })
+  const roots = uiBundle.createRootManager()
   const f = fixture()
-  uiPlugin.apply(f.ctx)
-  t.after(() => f.stop())
+  uiBundle.plugin.apply(f.ctx)
+  t.after(async () => {
+    storage.setBlocked(false)
+    await roots.unmountAllAsync()
+    f.stop()
+    dom.restore()
+  })
+
   const { watched, watchMode } = f.ctx.slots.entriesOfSlot()[0].inject().section
   const [config] = f.bySlot('plugins.bundle.config')
-  const dictionaries = f.ctx.locale.getNamespace(config.locale)!
-  const render = (locale = 'zh', view = 'page') => expandNode(config.component({
-    view, t: (key: string) => dictionaries[locale][key],
-  }), type => type !== Switch && type !== SegmentedControl) as ElementNode
-  const control = (settings: ElementNode) => {
-    const row = findElement(settings, element => element.props?.['data-dsh-default-view'] === '')
-    assert.equal(row?.props?.['data-knobs-wrap'], 'wide')
-    return findElement(row, element => element.type === SegmentedControl)?.props as {
-      id: string; value: string; label: string; options: { value: string; label: string }[]; onChange(next: string): void
-    }
+  const summary = await roots.mountSlotAsync(config, { locale: f.ctx.locale, ownerProps: { view: 'summary' } })
+  assert.equal(summary.container.innerHTML, '')
+  await summary.unmountAsync()
+
+  f.ctx.locale.setLocale('zh')
+  const mounted = await roots.mountSlotAsync(config, { locale: f.ctx.locale, ownerProps: { view: 'page' } })
+  const tablist = () => {
+    const el = mounted.container.querySelector<HTMLElement>('[role="tablist"]')
+    assert.ok(el)
+    return el
   }
-  assert.equal(render('en', 'summary'), null)
-  const settings = render()
-  assert.equal(settings.props?.['data-dsh-watched-sessions-settings'], '')
-  assert.equal(control(settings).id, ':watched-settings:')
-  assert.equal(control(settings).label, '常驻会话 · 默认视图')
-  assert.equal(control(settings).value, 'collapsed')
-  assert.deepEqual(control(settings).options, [
-    { value: 'all', label: '全部' }, { value: 'collapsed', label: '收起' }, { value: 'attention', label: '需关注' },
-  ])
-  assert.ok(findElement(settings, element => element.props?.children === '下次打开或刷新页面时生效。'))
-  const english = render('en')
-  assert.equal(control(english).label, 'Watched sessions · Default view')
-  assert.deepEqual(control(english).options.map(option => option.label), ['All', 'Collapsed', 'Needs attention'])
-  assert.ok(findElement(english, element => element.props?.children === 'Takes effect the next time you open or reload the page.'))
-  const settingsStyle = findElement(settings, element => element.type === 'style')
-  const settingsCss = String(settingsStyle?.props?.children ?? '')
+  const tabs = () => [...tablist().querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+  const tabByText = (label: string) => {
+    const el = tabs().find(button => button.textContent === label)
+    assert.ok(el, `missing tab "${label}"`)
+    return el
+  }
+
+  assert.ok(mounted.container.querySelector('[data-dsh-watched-sessions-settings=""]'))
+  const row = mounted.container.querySelector('[data-dsh-default-view=""]')
+  assert.ok(row)
+  assert.equal(row.getAttribute('data-knobs-wrap'), 'wide')
+  assert.ok(tablist().id.length > 0)
+  assert.equal(tablist().getAttribute('aria-label'), '常驻会话 · 默认视图')
+  assert.deepEqual(tabs().map(tab => tab.textContent), ['全部', '收起', '需关注'])
+  assert.deepEqual(tabs().map(tab => tab.getAttribute('aria-selected')), ['false', 'true', 'false'])
+  assert.ok(mounted.container.textContent?.includes('下次打开或刷新页面时生效。'))
+  const settingsCss = mounted.container.querySelector('style')?.textContent ?? ''
   assert.match(settingsCss, /\[data-dsh-aggregate-member\]/)
   assert.doesNotMatch(settingsCss, /--dsw-alias-card-fill/)
   assert.match(settingsCss, /@container \(max-width:\s*440px\)/)
   assert.match(settingsCss, /@container \(max-width:\s*520px\)/)
 
+  await roots.act(async () => { f.ctx.locale.setLocale('en') })
+  assert.equal(tablist().getAttribute('aria-label'), 'Watched sessions · Default view')
+  assert.deepEqual(tabs().map(tab => tab.textContent), ['All', 'Collapsed', 'Needs attention'])
+  assert.ok(mounted.container.textContent?.includes('Takes effect the next time you open or reload the page.'))
+  await roots.act(async () => { f.ctx.locale.setLocale('zh') })
+
   storage.setBlocked({ write: true })
-  control(settings).onChange('attention')
-  const rejected = render()
-  assert.equal(control(rejected).value, 'collapsed')
+  await roots.act(async () => { tabByText('需关注').click() })
+  assert.equal(tabByText('收起').getAttribute('aria-selected'), 'true')
   assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'collapsed')
-  assert.equal(findElement(rejected, element => element.props?.role === 'alert')?.props?.children, '未能保存设置。')
+  assert.equal(mounted.container.querySelector('[role="alert"]')?.textContent, '未能保存设置。')
+
   storage.setBlocked(false)
-  control(rejected).onChange('attention')
-  assert.equal(control(render()).value, 'attention')
-  assert.equal(findElement(render(), element => element.props?.role === 'alert'), undefined)
+  await roots.act(async () => { tabByText('需关注').click() })
+  assert.equal(tabByText('需关注').getAttribute('aria-selected'), 'true')
+  assert.ok(!mounted.container.querySelector('[role="alert"]'))
   assert.equal(watched.getSnapshot().view, 'collapsed')
   assert.equal(createWatched(storage).getSnapshot().view, 'attention')
 
-  const sw = findElement(settings, element => element.type === Switch)
-  assert.equal(sw?.props?.checked, false)
-  assert.equal(sw?.props?.label, '你在被做成表')
-  ;(sw?.props?.onChange as (next: boolean) => void)(true)
+  const sw = mounted.container.querySelector<HTMLButtonElement>('[role="switch"]')
+  assert.ok(sw)
+  assert.equal(sw.getAttribute('aria-checked'), 'false')
+  assert.equal(sw.getAttribute('aria-label'), '你在被做成表')
+  await roots.act(async () => { sw.click() })
   assert.equal(watchMode.getSnapshot(), true)
-  assert.equal(control(render()).value, 'attention')
+  assert.equal(sw.getAttribute('aria-checked'), 'true')
+  assert.equal(tabByText('需关注').getAttribute('aria-selected'), 'true')
 })
 
 test('watched timers compose with host extensions and never replace marks, actions or hover information', () => {

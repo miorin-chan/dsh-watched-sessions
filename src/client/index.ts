@@ -84,8 +84,13 @@ export function apply(ctx: Context): void {
   const workspaceT = ctx.locale.bind('workspace')
   const dialog = getOverlayManager().register(NS)
 
-  ctx.effect(() => () => { watched.dispose() }, `${NS}: atlas`)
-  provideAtlasPreferences(ctx, BUNDLE, 'default-view', { view: watched.view })
+  ctx.effect(() => {
+    const unprovide = provideAtlasPreferences(ctx, BUNDLE, 'default-view', { view: watched.view })
+    return () => {
+      unprovide?.()
+      watched.dispose()
+    }
+  }, `${NS}: atlas`)
   ctx.effect(() => () => { dialog.dispose() }, `${NS}: dialog`)
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
   ctx.effect(() => {
