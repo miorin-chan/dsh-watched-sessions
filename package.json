@@ -100,6 +100,7 @@
     "@deepseek-ai/dsh-util-text-search": "0.4.0-rc.1",
     "@deepseek-ai/dsh-util-values": "0.4.0-rc.1",
     "@deepseek-ai/dsh-util-workspace-path": "0.4.0-rc.1",
+    "@miorin/dsh-client-micro-ui": "link:../../packages/dsh-client-micro-ui",
     "@miorin/dsh-client-preferences": "0.1.0",
     "@miorin/dsh-global-overlay": "0.1.0",
     "@miorin/dsh-http-bridge": "0.1.0",

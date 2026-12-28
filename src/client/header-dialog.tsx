@@ -15,7 +15,7 @@ import { sessionActivity, type AttentionContext, type WaitingKind } from '@miori
 import { mainSessionId } from '@miorin/dsh-session-list/catalog'
 import { useBlankHeaderAnchor, useSidebarCollapsed } from '@miorin/dsh-sidebar-anchors'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEventHandler, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal } from '@miorin/dsh-client-micro-ui/portal'
 import { useSessionRuntime } from './browser'
 import type { NS, WatchedTranslate } from './labels'
 import { formatDuration, runtimeElapsedMs, type RuntimeClient } from './runtime'
