@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.2.5 — 2026-12-29
+
+- Adopt shared createPortal helper.
+- Adopt declarative plugin build template.
+
 ## 0.2.4 — 2026-12-28
 
 - 停用插件时一并注销向 Atlas 提供的默认视图偏好。

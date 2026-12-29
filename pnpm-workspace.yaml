@@ -10,3 +10,4 @@ minimumReleaseAgeExclude:
   - '@miorin/dsh-global-overlay@0.1.0'
   - '@miorin/dsh-session-list@0.2.0 || 0.2.3 || 0.2.4 || 0.2.5'
   - '@miorin/dsh-sidebar-anchors@0.1.1'
+  - '@miorin/dsh-client-micro-ui@0.1.2'
