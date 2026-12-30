@@ -1,6 +1,18 @@
 {
   "version": 1,
   "owner": "@miorin/dsh-watched-sessions",
+  "flags": {
+    "workflowImpact": {
+      "en": "Replaces the sidebar session list and adds a Watched section at the top. Dragging a session opens a drop zone there, and watched sessions move out of their workspace list until you stop watching them or disable the plugin.",
+      "zh": "接管侧栏会话列表并在顶部增加「常驻会话」分区：拖动会话时顶部会展开投放区，设为常驻的会话将从原工作区列表移到顶部，取消常驻或停用插件后回到原位置。",
+      "ja": "サイドバーのセッション一覧を置き換え、最上部に「ウォッチ中」欄を追加します。セッションをドラッグすると上部にドロップ欄が開き、ウォッチしたセッションは解除するかプラグインを無効にするまで元のワークスペース一覧から上部に移ります。",
+      "de": "Ersetzt die Sitzungsliste in der Seitenleiste und ergänzt oben den Bereich „Beobachtet“. Beim Ziehen einer Sitzung öffnet sich dort ein Ablagebereich; beobachtete Sitzungen wechseln aus ihrem Arbeitsbereich nach oben, bis Sie die Beobachtung beenden oder das Plugin deaktivieren.",
+      "es": "Sustituye la lista de sesiones de la barra lateral y añade arriba la sección «Vigiladas». Al arrastrar una sesión se abre allí una zona donde soltarla, y las sesiones vigiladas salen de la lista de su espacio de trabajo hasta que deje de vigilarlas o desactive el complemento.",
+      "fr": "Remplace la liste des sessions de la barre latérale et ajoute la section « Suivies » en haut. Faire glisser une session y ouvre une zone de dépôt, et les sessions suivies quittent la liste de leur espace de travail jusqu’à ce que vous arrêtiez de les suivre ou désactiviez le plugin.",
+      "pt": "Substitui a lista de sessões da barra lateral e adiciona a seção «Acompanhadas» no topo. Ao arrastar uma sessão, abre-se ali uma área para soltá-la, e as sessões acompanhadas saem da lista do espaço de trabalho até você deixar de acompanhá-las ou desativar o plug-in.",
+      "ru": "Заменяет список сеансов на боковой панели и добавляет сверху раздел «Отслеживаемые». При перетаскивании сеанса там открывается зона размещения, а отслеживаемые сеансы переносятся из списка рабочей области наверх, пока вы не отмените отслеживание или не отключите плагин."
+    }
+  },
   "preferences": [
     { "id": "view", "scope": "device", "values": ["all", "collapsed", "attention"] }
   ],
