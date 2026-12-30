@@ -109,7 +109,7 @@ const PILL_CSS = `
 `
 
 const DIALOG_CSS = `
-.dsh-ws-dialog {
+.dsh-ws-dialog.dsh-ws-dialog {
   flex: none;
   gap: 0;
   width: min(680px, 100%);
@@ -118,7 +118,8 @@ const DIALOG_CSS = `
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
-.dsh-ws-dialog-content {
+.dsh-ws-dialog-content,
+.dsh-ws-dialog-content > :has(> .dsh-ws-dialog-body) {
   flex: 1;
   min-block-size: 0;
 }
@@ -258,7 +259,7 @@ const DIALOG_CSS = `
   color: var(--dsw-alias-label-tertiary);
 }
 @media (max-width: 640px) {
-  .dsh-ws-dialog { width: 100%; block-size: 100%; }
+  .dsh-ws-dialog.dsh-ws-dialog { width: 100%; block-size: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dsh-ws-unwatch-btn { transition: none; }
@@ -417,7 +418,6 @@ export function WatchedDialog({
   dialog, items, watchMode, currentSessionId, t, workspaceT, onOpenSession, onUnwatch,
   runtime, useSessions, useSessionStatus,
 }: WatchedDialogProps): ReactNode {
-  const bodyRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(Date.now)
 
   useEffect(() => {
@@ -428,9 +428,10 @@ export function WatchedDialog({
   const handleListKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => {
     if (event.defaultPrevented || event.nativeEvent?.isComposing || event.keyCode === 229
       || event.ctrlKey || event.altKey || event.metaKey) return
-    const rows = [...(bodyRef.current?.querySelectorAll<HTMLButtonElement>('[data-dsh-ws-row]') ?? [])]
+    const list = event.currentTarget
+    const rows = [...list.querySelectorAll<HTMLButtonElement>('[data-dsh-ws-row]')]
     if (rows.length === 0) return
-    const activeEl = event.currentTarget.ownerDocument.activeElement as HTMLElement | null
+    const activeEl = list.ownerDocument.activeElement
     const activeRow = (activeEl?.closest('.dsh-ws-row-item')?.querySelector('[data-dsh-ws-row]') ?? activeEl) as HTMLButtonElement | null
     const index = activeRow !== null ? rows.indexOf(activeRow) : -1
     const last = rows.length - 1
@@ -439,9 +440,15 @@ export function WatchedDialog({
       : event.key === 'ArrowDown' ? (index < 0 ? 0 : Math.min(last, index + 1))
       : event.key === 'ArrowUp' ? (index < 0 ? last : Math.max(0, index - 1))
       : -1
-    if (next < 0) return
+    const row = rows[next]
+    if (!row) return
     event.preventDefault()
-    rows[next]?.focus({ preventScroll: true })
+    row.focus({ preventScroll: true })
+    const top = list.getBoundingClientRect().top + list.clientTop
+    const bottom = top + list.clientHeight
+    const bounds = row.getBoundingClientRect()
+    if (bounds.top < top) list.scrollTop += bounds.top - top
+    else if (bounds.bottom > bottom) list.scrollTop += bounds.bottom - bottom
   }
 
   const title = t(watchMode ? 'watchSection' : 'section')
@@ -465,7 +472,6 @@ export function WatchedDialog({
     >
       <style>{DIALOG_CSS}</style>
       <div
-        ref={bodyRef}
         className="dsh-ws-dialog-body"
         data-dsh-watched-sessions-dialog=""
         role="group"

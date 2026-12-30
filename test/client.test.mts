@@ -325,6 +325,57 @@ test('mounts right-header pill (-60) and centered WatchedDialog without exposing
   }
 })
 
+test('dialog navigation reveals only the clipped edge inside the list without scrolling the page', async t => {
+  const dom = installDomEnvironment({ fromUrl: import.meta.url })
+  const bundle = loadClientBundle(BUNDLE_URL, { expectedId: BUNDLE_ID })
+  const roots = bundle.createRootManager()
+  t.after(async () => {
+    await roots.unmountAllAsync()
+    dom.restore()
+  })
+  const { container } = await roots.mountAsync(require('react').createElement(bundle.plugin.__test.WatchedDialog, {
+    items: Array.from({ length: 30 }, (_, i) => ({ id: String(i), title: `Session ${i}`, updatedAt: 0 })),
+    t: key => key,
+  }))
+  const list = container.querySelector<HTMLElement>('[data-dsh-watched-sessions-dialog]')
+  assert.ok(list)
+  const rows = [...list.querySelectorAll<HTMLButtonElement>('[data-dsh-ws-row]')]
+  assert.equal(rows.length, 30)
+  Object.defineProperties(list, { clientTop: { value: 1 }, clientHeight: { value: 100 } })
+  list.getBoundingClientRect = () => new dom.window.DOMRect(0, 50, 400, 101)
+  rows.forEach((row, i) => {
+    row.getBoundingClientRect = () => new dom.window.DOMRect(0, 51 + i * 36 - list.scrollTop, 400, 36)
+    const focus = row.focus.bind(row)
+    row.focus = options => {
+      assert.equal(options?.preventScroll, true)
+      focus(options)
+    }
+  })
+  container.scrollTop = 17
+  list.focus()
+  const press = (key: string, index: number, offset: number) => {
+    const event = new dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    dom.document.activeElement!.dispatchEvent(event)
+    assert.ok(event.defaultPrevented)
+    assert.ok(dom.document.activeElement === rows[index])
+    assert.equal(list.scrollTop, offset, key)
+    assert.equal(container.scrollTop, 17)
+  }
+  press('End', 29, 980)
+  press('ArrowUp', 28, 980)
+  press('ArrowUp', 27, 972)
+  press('Home', 0, 0)
+  list.querySelector<HTMLButtonElement>('[data-dsh-ws-unwatch="1"]')!.focus()
+  press('ArrowDown', 2, 8)
+  for (const modifier of [{ isComposing: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+    const event = new dom.window.KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true, ...modifier })
+    rows[2].dispatchEvent(event)
+    assert.ok(!event.defaultPrevented)
+    assert.ok(dom.document.activeElement === rows[2])
+    assert.equal(list.scrollTop, 8)
+  }
+})
+
 test('waits for the native browser and shares its view store and menu actions', () => {
   storage.clear()
   const f = fixture({ startEmpty: true })
