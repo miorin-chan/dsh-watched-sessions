@@ -165,6 +165,128 @@ test('restores stored sessions, preserves visible order, and persists removals',
   assert.deepEqual(createWatched(storage).getSnapshot().ids, ['alpha', 'gamma'])
 })
 
+test('failed writes keep the live order through sync and retry only the latest snapshot', () => {
+  const store = createMemoryStorage()
+  store.setItem(WATCHED_KEY, '["alpha","beta","gamma"]')
+  const watched = createWatched(store)
+  store.setBlocked({ write: true })
+  watched.moveBy('beta', -1, () => true)
+  assert.deepEqual(watched.getSnapshot().ids, ['beta', 'alpha', 'gamma'])
+  const retry = watched.getSnapshot().saveFailure?.retry
+  assert.ok(retry)
+  watched.sync()
+  assert.deepEqual(watched.getSnapshot().ids, ['beta', 'alpha', 'gamma'])
+  watched.place('gamma', { id: 'beta', half: 'before' })
+  watched.removeArchived(['alpha'])
+  watched.cycleView()
+  retry()
+  assert.equal(store.getItem(WATCHED_KEY), '["alpha","beta","gamma"]')
+  assert.equal(watched.getSnapshot().saveFailure?.retries, 1)
+  assert.deepEqual(watched.getSnapshot().ids, ['gamma', 'beta'])
+  store.setBlocked(false)
+  retry()
+  assert.equal(store.getItem(WATCHED_KEY), '["gamma","beta"]')
+  assert.equal(watched.getSnapshot().saveFailure, undefined)
+  assert.equal(watched.getSnapshot().view, 'collapsed')
+  store.setItem(WATCHED_KEY, '["delta"]')
+  retry()
+  watched.sync()
+  assert.deepEqual(watched.getSnapshot().ids, ['delta'])
+  store.setBlocked({ write: true })
+  watched.watch('alpha', 'Alpha')
+  store.setBlocked(false)
+  watched.watch('beta', 'Beta')
+  assert.equal(store.getItem(WATCHED_KEY), '["delta","alpha","beta"]')
+  assert.equal(watched.getSnapshot().saveFailure, undefined)
+})
+
+test('last removal keeps a visible retry in the empty section and dialog until storage recovers', async t => {
+  const dom = installDomEnvironment({ fromUrl: import.meta.url })
+  const store = createMemoryStorage()
+  store.setItem(WATCHED_KEY, '["alpha"]')
+  Object.defineProperty(dom.window, 'localStorage', { value: store, configurable: true })
+  const bundle = loadClientBundle(BUNDLE_URL, { expectedId: BUNDLE_ID })
+  const roots = bundle.createRootManager()
+  const f = fixture()
+  bundle.plugin.apply(f.ctx)
+  t.after(async () => {
+    await roots.unmountAllAsync()
+    f.stop()
+    dom.restore()
+  })
+  f.ctx.locale.setLocale('zh')
+  const [overlay] = f.bySlot('shell.overlay')
+  const { dialog } = overlay.inject()
+  dialog.open()
+  const slotProps = { locale: f.ctx.locale, ownerProps: {
+    useSessions: select => select(f.ctx.sessions.list.getSnapshot()),
+    useWorkspaces: select => select(f.workspace.getSnapshot()),
+  } }
+  const modal = await roots.mountSlotAsync(overlay, slotProps)
+  const remove = modal.container.querySelector<HTMLButtonElement>('[data-dsh-ws-unwatch]')
+  assert.ok(remove)
+  store.setBlocked({ write: true })
+  await roots.act(async () => { remove.click() })
+  assert.ok(!modal.container.querySelector('[data-dsh-ws-row]'))
+  dom.document.body.setAttribute('data-sidebar-collapsed', '')
+  const [header] = f.bySlot('conversation.session.header.utilities')
+  const pill = await roots.mountSlotAsync(header, slotProps)
+  const trigger = pill.container.querySelector('[data-dsh-watched-sessions-pill]')
+  assert.match(trigger?.getAttribute('aria-label') ?? '', /仅在本页生效/)
+  dom.document.body.removeAttribute('data-sidebar-collapsed')
+  const dialogRetry = [...modal.container.querySelectorAll('button')].find(button => button.textContent === '重试保存')
+  assert.ok(dialogRetry)
+  await roots.act(async () => { dialogRetry.click() })
+  assert.equal(store.getItem(WATCHED_KEY), '["alpha"]')
+  const warning = modal.container.querySelector('[role="alert"]')
+  assert.match(warning?.textContent ?? '', /第 1 次重试失败/)
+  await roots.act(async () => { dialogRetry.click() })
+  assert.match(warning?.textContent ?? '', /第 2 次重试失败/)
+  assert.ok(dialogRetry.isConnected)
+  const { section } = f.ctx.slots.entriesOfSlot()[0].inject()
+  function Section({ enabled = true }) {
+    return section.useSection({
+      enabled, browserRef: { current: null }, list: f.ctx.sessions.list.getSnapshot(),
+      rowState: { archivedSessionIds: [], pinnedSessionIds: [] },
+      useSessionStatus: select => select(new Map()), t: key => key,
+    }).content
+  }
+  const sidebar = await roots.mountAsync(require('react').createElement(Section))
+  for (const { container } of [sidebar, modal]) {
+    const warning = container.querySelector('[role="alert"]')
+    assert.match(warning?.textContent ?? '', /第 2 次重试失败.*仅在本页生效/)
+    assert.ok(!warning?.closest('[inert]'))
+  }
+  const retry = [...sidebar.container.querySelectorAll('button')].find(button => button.textContent === '重试保存')
+  assert.ok(retry)
+  assert.ok(!retry.closest('[inert]'))
+  sidebar.rerender(require('react').createElement(Section, { enabled: false }))
+  assert.ok(retry.isConnected, 'search hides the list, but the retry must stay available')
+  store.setBlocked(false)
+  await roots.act(async () => { retry.click() })
+  assert.equal(store.getItem(WATCHED_KEY), '[]')
+  assert.ok(!sidebar.container.querySelector('[role="alert"]'))
+  assert.ok(!modal.container.querySelector('[role="alert"]'))
+  assert.ok(!pill.container.querySelector('[data-dsh-watched-sessions-pill]'))
+})
+
+test('retry can reacquire storage when the page initially denies localStorage access', t => {
+  const dom = installDomEnvironment({ fromUrl: import.meta.url })
+  const f = fixture()
+  Object.defineProperty(dom.window, 'localStorage', { configurable: true, get() { throw new Error('blocked') } })
+  plugin.apply(f.ctx)
+  t.after(() => { f.stop(); dom.restore() })
+  const { watched } = f.ctx.slots.entriesOfSlot()[0].inject().section
+  watched.watch('gamma', 'Gamma')
+  const retry = watched.getSnapshot().saveFailure?.retry
+  assert.ok(retry)
+  const store = createMemoryStorage()
+  Object.defineProperty(dom.window, 'localStorage', { value: store, configurable: true })
+  retry()
+  assert.equal(store.getItem(WATCHED_KEY), '["gamma"]')
+  assert.equal(watched.getSnapshot().saveFailure, undefined)
+})
+
 test('menu reordering skips unavailable sessions and keeps focus notices out of storage', () => {
   storage.clear()
   setSaved('["alpha","unavailable","beta"]')

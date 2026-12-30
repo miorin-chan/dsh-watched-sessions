@@ -1,13 +1,13 @@
 import { useId, type ComponentProps, type DragEvent, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import clsx from 'clsx'
-import { HoverCardGroup, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, HoverCardGroup, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 // @deepseek-ai/dsh-client-ui-workspace 0.3.0-rc.4, src/client/rows/Rows.tsx: SessionNodeItem.
 import { SessionNodeItem } from '@deepseek-ai/dsh-client-ui-workspace/src/client/rows/Rows.tsx'
 import type { SessionNode } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
 import type { WatchDrag } from './drag'
 import type { WatchedLabel, WatchedTranslate } from './labels'
-import type { WatchedView } from './watched'
+import type { OrderSaveFailure, WatchedView } from './watched'
 import css from './watched.module.css'
 
 // IconTriangleRightFillRegular path from @deepseek-ai/dsh-client-ui-primitives 0.2.2-rc.5,
@@ -54,6 +54,17 @@ export function WatchIcon({ off = false, size = 16 }: { off?: boolean; size?: nu
       <path d="M8 6.1V8l1.5 1" />
       {off && <path d="M2.75 2.75 13.25 13.25" />}
     </svg>
+  )
+}
+
+export function OrderSaveNotice({ label, retries, retry }: OrderSaveFailure & { label: WatchedTranslate }) {
+  return (
+    <div className={css.orderNotice}>
+      <span role="alert" aria-atomic="true">
+        {retries ? label('orderRetryFailed', { n: retries }) : label('orderNotSaved')}
+      </span>
+      <Button type="button" variant="outline" size="sm" onClick={retry}>{label('retrySave')}</Button>
+    </div>
   )
 }
 

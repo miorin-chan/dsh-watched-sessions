@@ -4,8 +4,9 @@
 
 Keep chosen sessions in a **Watched** section at the top of the DeepSeek Harness sidebar.
 Drag a session to the top drop row or use its `…` or right-click menu to watch, reorder, or stop watching it.
-Archiving removes it from **Watched**.
-This client saves the watched sessions and their order.
+Archiving removes it from **Watched**. This client saves the watched sessions and their order.
+If saving fails, changes apply only on this page.
+Choose **Retry saving** in the sidebar or the quick-jump dialog to save the latest list, even if it is empty.
 
 On the plugin detail page, choose **All** (the default), **Collapsed**, or **Needs attention** for **Default view**.
 This client saves the choice separately from the regular session list

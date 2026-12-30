@@ -1,9 +1,8 @@
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { createAtlasStoredPreference } from '@miorin/dsh-client-preferences'
+import { createAtlasStoredPreference, resolveLocalStorage, type StorageOption } from '@miorin/dsh-client-preferences'
 import { isListedSession } from '@miorin/dsh-session-list/catalog'
 import { NEXT_LIST_VIEW, isListView, type ListView } from '@miorin/dsh-session-list/preferences'
-import type { PreferenceStorage } from './preference'
 
 export const STORAGE_KEY = 'dsh.watched-sessions.v1'
 export const DEFAULT_VIEW_STORAGE_KEY = 'dsh.watched-sessions.default-view.v1'
@@ -18,8 +17,14 @@ export interface MenuMove {
   title: string
 }
 
+export interface OrderSaveFailure {
+  retries: number
+  retry: () => void
+}
+
 interface WatchedSnapshot {
   ids: readonly SessionId[]
+  saveFailure?: OrderSaveFailure
   view: WatchedView
   menuMove?: MenuMove
 }
@@ -63,13 +68,15 @@ function decodeIds(value: string | null): readonly SessionId[] {
 }
 
 /** Sample the default once per apply. Later preference changes leave the live section alone. */
-export function createWatched(storage: PreferenceStorage) {
-  let listStorage = storage
+export function createWatched(storage: StorageOption) {
   let snapshot: WatchedSnapshot = { ids: [], view: 'all' }
   const listeners = new Set<() => void>()
 
   function read(): readonly SessionId[] {
+    // A storage event or the next edit must not undo unsaved changes on this page.
+    if (snapshot.saveFailure) return snapshot.ids
     try {
+      const listStorage = resolveLocalStorage(storage ?? null)
       return listStorage === undefined ? snapshot.ids : decodeIds(listStorage.getItem(STORAGE_KEY))
     } catch {
       return snapshot.ids
@@ -77,9 +84,26 @@ export function createWatched(storage: PreferenceStorage) {
   }
 
   function publish(next: WatchedSnapshot): void {
-    if (sameIds(next.ids, snapshot.ids) && next.view === snapshot.view && next.menuMove === snapshot.menuMove) return
+    if (sameIds(next.ids, snapshot.ids) && next.saveFailure === snapshot.saveFailure
+      && next.view === snapshot.view && next.menuMove === snapshot.menuMove) return
     snapshot = next
     for (const listener of listeners) listener()
+  }
+
+  function save(ids: readonly SessionId[], retries = 0): OrderSaveFailure | undefined {
+    const listStorage = resolveLocalStorage(storage ?? null)
+    if (!listStorage) return { retries, retry: retrySave }
+    try {
+      listStorage.setItem(STORAGE_KEY, JSON.stringify(ids))
+      return undefined
+    } catch {
+      return { retries, retry: retrySave }
+    }
+  }
+
+  function retrySave(): void {
+    if (!snapshot.saveFailure) return
+    publish({ ...snapshot, saveFailure: save(snapshot.ids, snapshot.saveFailure.retries + 1) })
   }
 
   const viewPref = createAtlasStoredPreference<WatchedView>({
@@ -105,19 +129,13 @@ export function createWatched(storage: PreferenceStorage) {
   function update(change: (current: readonly SessionId[]) => readonly SessionId[], menuMove?: MenuMove): void {
     const current = read()
     const next = change(current)
-    const changed = !sameIds(next, current)
-    if (changed) {
-      try {
-        listStorage?.setItem(STORAGE_KEY, JSON.stringify(next))
-      } catch {
-        listStorage = undefined
-      }
-    }
+    if (sameIds(next, current)) return
     const added = next.some(id => !current.includes(id))
     publish({
-      ids: changed ? next : snapshot.ids,
+      ids: next,
+      saveFailure: save(next),
       view: added ? 'all' : snapshot.view,
-      menuMove: changed ? menuMove : snapshot.menuMove,
+      menuMove,
     })
   }
 

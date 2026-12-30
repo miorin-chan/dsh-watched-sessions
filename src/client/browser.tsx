@@ -10,10 +10,11 @@ import { formatDuration, runtimeElapsedMs, type RuntimeClient, type SessionRunti
 import watchedCss from './watched.module.css'
 import { needsAttention } from '@miorin/dsh-session-list/attention'
 import type { DraftSource } from '@miorin/dsh-session-list/drafts'
+import { useSidebarCollapsed } from '@miorin/dsh-sidebar-anchors'
 import { useWatchDrag } from './drag'
 import type { WatchMode } from './watch-mode'
 import { canWatch, visibleWatchedIds, type Watched } from './watched'
-import { WatchedArea, WatchedReturnTarget, returnDropHandlers, watchedReturnClass } from './watched-area'
+import { OrderSaveNotice, WatchedArea, WatchedReturnTarget, returnDropHandlers, watchedReturnClass } from './watched-area'
 
 type SessionRuntimeHookProps = {
   sessionId: SessionId
@@ -89,6 +90,10 @@ export function renderWatchedRow(
   }
 }
 
+function SidebarOrderNotice(props: Parameters<typeof OrderSaveNotice>[0]) {
+  return useSidebarCollapsed() ? null : <OrderSaveNotice {...props} />
+}
+
 export function createWatchedSection(
   watched: Watched, watchMode: WatchMode, watchedDrafts: DraftSource, runtime: RuntimeClient, labelWatched: WatchedTranslate,
 ) {
@@ -100,7 +105,7 @@ export function createWatchedSection(
     } = input
     const { archivedSessionIds, pinnedSessionIds } = rowState
     const watchModeEnabled = useSyncExternalStore(watchMode.subscribe, watchMode.getSnapshot)
-    const { ids, view: watchedView, menuMove } = useSyncExternalStore(watched.subscribe, watched.getSnapshot)
+    const { ids, view: watchedView, menuMove, saveFailure } = useSyncExternalStore(watched.subscribe, watched.getSnapshot)
     const previousMenuMove = useRef(menuMove)
     const drafts = useSyncExternalStore(watchedDrafts.subscribe, watchedDrafts.getSnapshot)
     const statuses = useSessionStatus(value => value)
@@ -154,6 +159,7 @@ export function createWatchedSection(
           <span role="status" className={watchedCss.liveStatus}>
             {menuMove && `${menuMove.title || t('session.untitled')}. ${labelWatched(menuMove.to === 'top' ? (watchModeEnabled ? 'watchWatched' : 'watched') : 'returned')}`}
           </span>
+          {saveFailure && <SidebarOrderNotice label={labelWatched} {...saveFailure} />}
           {enabled && (
             <WatchedArea
               rows={watchedRows}

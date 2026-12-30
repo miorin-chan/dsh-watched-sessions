@@ -11,6 +11,22 @@
   margin-bottom: 6px;
 }
 
+.orderNotice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px var(--dsh-sidebar-row-padding, 12px) 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warn-primary));
+}
+
+.orderNotice span[role="alert"] {
+  flex: 1 1 14em;
+  overflow-wrap: anywhere;
+}
+
 /* Grid rows animate between zero and natural height without measuring rows in script. */
 .fold {
   display: grid;

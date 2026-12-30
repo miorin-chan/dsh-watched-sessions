@@ -76,9 +76,8 @@ function mountMenu(ctx: Context, watched: Watched, watchMode: WatchMode) {
 export const inject = ['locale', 'slots', 'contextMenus', 'workspaces', 'sessions', 'uiWorkspace']
 
 export function apply(ctx: Context): void {
-  const storage = resolveLocalStorage()
-  const watched = createWatched(storage)
-  const watchMode = createWatchMode(storage)
+  const watched = createWatched(resolveLocalStorage)
+  const watchMode = createWatchMode(resolveLocalStorage())
   const drafts = connectDrafts(ctx)
   const runtime = createRuntimeClient()
   const workspaceT = ctx.locale.bind('workspace')

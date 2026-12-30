@@ -7,7 +7,7 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import { Modal, StateDot, Tooltip, relativeTime, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconWarningOutlineRegular, Modal, StateDot, Tooltip, relativeTime, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { OVERLAY_MODAL, OverlayOutlet, useOverlayOpen, type OverlayHandle } from '@miorin/dsh-global-overlay'
@@ -20,8 +20,8 @@ import { useSessionRuntime } from './browser'
 import type { NS, WatchedTranslate } from './labels'
 import { formatDuration, runtimeElapsedMs, type RuntimeClient } from './runtime'
 import { WatchModeOverlay } from './watch-mode-settings'
-import { visibleWatchedIds, type Watched } from './watched'
-import { EyeIcon, WatchIcon } from './watched-area'
+import { visibleWatchedIds, type OrderSaveFailure, type Watched } from './watched'
+import { EyeIcon, OrderSaveNotice, WatchIcon } from './watched-area'
 
 export const HEADER_ORDER = -60
 
@@ -105,6 +105,7 @@ const PILL_CSS = `
   outline-offset: 2px;
 }
 .dsh-ws-count { line-height: 1; }
+.dsh-ws-warning { color: var(--dsw-alias-state-warn-primary); }
 @media (prefers-reduced-motion: reduce) { .dsh-ws-pill { transition: none; } }
 `
 
@@ -331,26 +332,29 @@ function useWatchedCount(props: Pick<WatchedHeaderSlotProps, 'useSessions' | 'us
   const sessions = props.useSessions((state: SessionListState) => state)
   const workspaces = props.useWorkspaces((state: WorkspaceSnapshot) => state)
   const watchedIds = props.useWatched(state => state.ids)
+  const unsaved = props.useWatched(state => !!state.saveFailure)
   const watchMode = props.useWatchMode(value => value)
   const count = useMemo(
     () => visibleWatchedIds(sessions, workspaces?.archivedSessionIds ?? [], watchedIds).length,
     [sessions, workspaces, watchedIds],
   )
-  return { count, watchMode }
+  return { count, watchMode, unsaved }
 }
 
 function WatchedHeaderButton({
-  count, watchMode, dialog, t,
+  count, watchMode, unsaved, dialog, t,
 }: {
   readonly count: number
   readonly watchMode: boolean
+  readonly unsaved: boolean
   readonly dialog: OverlayHandle
   readonly t: PropsLocale<typeof NS>['t']
 }): ReactNode {
   const open = useOverlayOpen(dialog)
-  if (count === 0) return null
+  if (count === 0 && !unsaved) return null
   const title = t(watchMode ? 'watchSection' : 'section')
-  const tooltip = t('pillTooltip', { title, n: count })
+  const summary = t('pillTooltip', { title, n: count })
+  const tooltip = unsaved ? `${summary} · ${t('orderNotSaved')}` : summary
   return (
     <>
       <style>{PILL_CSS}</style>
@@ -367,6 +371,7 @@ function WatchedHeaderButton({
         >
           {watchMode ? <WatchIcon size={13} /> : <EyeIcon size={13} />}
           <span className="dsh-ws-count">{count}</span>
+          {unsaved && <IconWarningOutlineRegular className="dsh-ws-warning" size={14} aria-hidden="true" />}
         </button>
       </Tooltip>
     </>
@@ -374,8 +379,8 @@ function WatchedHeaderButton({
 }
 
 function LiveWatchedHeaderPill(props: WatchedHeaderSlotProps): ReactNode {
-  const { count, watchMode } = useWatchedCount(props)
-  return <WatchedHeaderButton count={count} watchMode={watchMode} dialog={props.dialog} t={props.t} />
+  const state = useWatchedCount(props)
+  return <WatchedHeaderButton {...state} dialog={props.dialog} t={props.t} />
 }
 
 /** Right-side collapsed-sidebar entry inside `conversation.session.header.utilities` (`order: -60`). */
@@ -391,13 +396,13 @@ export function WatchedHeaderPill(props: WatchedHeaderSlotProps): ReactNode {
 }
 
 function BlankWatchedHeaderPill(props: WatchedHeaderSlotProps): ReactNode {
-  const { count, watchMode } = useWatchedCount(props)
-  const target = useBlankHeaderAnchor(count > 0, {
+  const state = useWatchedCount(props)
+  const target = useBlankHeaderAnchor(state.count > 0 || state.unsaved, {
     order: HEADER_ORDER,
     attr: 'data-dsh-watched-sessions-blank',
   })
   if (target === null) return null
-  return createPortal(<WatchedHeaderButton count={count} watchMode={watchMode} dialog={props.dialog} t={props.t} />, target)
+  return createPortal(<WatchedHeaderButton {...state} dialog={props.dialog} t={props.t} />, target)
 }
 
 export interface WatchedDialogProps {
@@ -409,6 +414,7 @@ export interface WatchedDialogProps {
   readonly workspaceT: PropsLocale<'workspace'>['t']
   readonly onOpenSession: (id: SessionId) => void
   readonly onUnwatch: (id: SessionId, title?: string) => void
+  readonly saveFailure?: OrderSaveFailure
   readonly runtime?: RuntimeClient
   readonly useSessions?: PropsRuntime<'shell.overlay'>['useSessions']
   readonly useSessionStatus?: SnapshotSelectorHook<SessionStatusSnapshot>
@@ -416,7 +422,7 @@ export interface WatchedDialogProps {
 
 export function WatchedDialog({
   dialog, items, watchMode, currentSessionId, t, workspaceT, onOpenSession, onUnwatch,
-  runtime, useSessions, useSessionStatus,
+  saveFailure, runtime, useSessions, useSessionStatus,
 }: WatchedDialogProps): ReactNode {
   const [now, setNow] = useState(Date.now)
 
@@ -471,6 +477,7 @@ export function WatchedDialog({
       )}
     >
       <style>{DIALOG_CSS}</style>
+      {saveFailure && <OrderSaveNotice label={t} {...saveFailure} />}
       <div
         className="dsh-ws-dialog-body"
         data-dsh-watched-sessions-dialog=""
@@ -557,6 +564,7 @@ function LiveWatchedDialog(props: WatchedHeaderSlotProps): ReactNode {
   const statuses = selectStatuses((state: SessionStatusSnapshot) => state)
   const workspaces = props.useWorkspaces((state: WorkspaceSnapshot) => state)
   const watchedIds = props.useWatched(state => state.ids)
+  const saveFailure = props.useWatched(state => state.saveFailure)
   const watchMode = props.useWatchMode(value => value)
 
   const defaultWorkspaceName = useMemo(() => {
@@ -607,6 +615,7 @@ function LiveWatchedDialog(props: WatchedHeaderSlotProps): ReactNode {
       workspaceT={props.workspaceT}
       onOpenSession={props.openSession}
       onUnwatch={props.unwatchSession}
+      saveFailure={saveFailure}
       runtime={props.runtime}
       useSessions={props.useSessions}
       useSessionStatus={selectStatuses}
