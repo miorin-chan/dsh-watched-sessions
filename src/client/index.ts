@@ -42,7 +42,7 @@ const OVERLAY_SLOT = 'shell.overlay'
 
 declare const __WATCHED_STYLES__: string
 
-function mountMenu(ctx: Context, watched: Watched, watchMode: WatchMode) {
+function mountMenu(ctx: PluginContext, watched: Watched, watchMode: WatchMode) {
   const labelWatched = ctx.locale.bind(NS)
   return ctx.contextMenus.register({
     target: 'session', id: `${NS}.toggle`, order: 110,
@@ -73,12 +73,17 @@ function mountMenu(ctx: Context, watched: Watched, watchMode: WatchMode) {
   })
 }
 
-export const inject = ['locale', 'slots', 'contextMenus', 'workspaces', 'sessions', 'uiWorkspace']
+export const inject = [
+  'locale', 'slots', 'contextMenus', 'workspaces', 'sessions', 'uiWorkspace',
+] satisfies (keyof Context)[]
 
-export function apply(ctx: Context): void {
+type PluginContext = Pick<Context, (typeof inject)[number] | 'effect' | 'on' | 'provide'>
+
+export function apply(owner: Context): void {
+  const ctx: PluginContext = owner
   const watched = createWatched(resolveLocalStorage)
   const watchMode = createWatchMode(resolveLocalStorage())
-  const drafts = connectDrafts(ctx)
+  const drafts = connectDrafts(owner)
   const runtime = createRuntimeClient()
   const workspaceT = ctx.locale.bind('workspace')
   const dialog = getOverlayManager().register(NS)
@@ -135,7 +140,7 @@ export function apply(ctx: Context): void {
   }, WatchedShellOverlay))
   const label = ctx.locale.bind(NS)
   const section = createWatchedSection(watched, watchMode, drafts, runtime, label)
-  ctx.slots.inject(BROWSER_SLOT, () => mountSessionList(ctx, {
+  ctx.slots.inject(BROWSER_SLOT, () => mountSessionList(owner, {
     role: 'watched', section, styles: __WATCHED_STYLES__, searchTimedOut: () => label('searchTimedOut'),
     mountMenu: () => mountMenu(ctx, watched, watchMode),
   }))

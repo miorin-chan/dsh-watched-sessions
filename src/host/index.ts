@@ -4,9 +4,11 @@ import type {} from '@deepseek-ai/dsh-session-query'
 import { registerFetchRoute } from '@miorin/dsh-http-bridge/host'
 import { createRuntimeHandler, RUNTIME_PATH } from '../lib/runtime.js'
 
-export const inject = ['connection', 'sessionQuery']
+export const inject = ['connection', 'sessionQuery'] satisfies (keyof Context)[]
 
-export function apply(ctx: Context): void {
+type PluginContext = Pick<Context, (typeof inject)[number] | 'effect' | 'logger'>
+
+export function apply(ctx: PluginContext): void {
   const lifetime = new AbortController()
   const handle = createRuntimeHandler(ctx.sessionQuery, lifetime.signal, {
     onError: (id, error) => {
