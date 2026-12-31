@@ -49,7 +49,7 @@
 ## 「你在被做成表」彩蛋模式
 
 在独立插件详情页（`plugins.bundle.config`）打开 **你在被做成表** 后，开关状态作为客户端偏好保存在 `localStorage` 中，
-并经由 `shell.overlay` 生效（聚合包自动提取成员的 `plugins.bundle.config` 注册）：
+并经由 `shell.overlay` 生效。
 
 - 客户端通过样式规则将插件卡片、详情页和拖放提示中的眼睛图标替换为手表，并把分区标题、提示和菜单文案切为「表会话」。
 - 仅表会话分区（`WatchedArea`）显示累计时长，使用 `sidebar.session.row.trailing` 与 `sidebar.session.row.hover`。
@@ -71,17 +71,18 @@
 计划审阅或回答、正在运行（含子代理）或完成未读的会话。
 [会话草稿插件](../../dsh-session-draft/docs/README.md) 启用时，可选的 `sessionDraftIndicators` 服务提供草稿 ID。
 
-独立插件和聚合包共用 `plugins.bundle.config` 中的「默认视图」设置。
-`@miorin/dsh-session-list/preferences` 提供常驻区与普通列表共用的三态切换顺序，每个区域分别保存默认视图。
-客户端在 `apply` 中调用 `createWatched`，从 `localStorage` 的 `dsh.watched-sessions.default-view.v1` 读取 `all`、
-`collapsed` 或 `attention` 作为分区初始视图。
-缺少该键、读取失败或值无效时回退到 `all`。
-设置面板只有在写入成功后才更新选中项，失败时在行下显示本地化错误。
-其他标签页改动默认视图时，`storage` 事件也只同步设置项。
-常驻会话 ID、表会话开关和普通列表视图各用独立的存储键。
-[Atlas 静态声明](../atlas/settings.json)将插件开关 `enabled` 与设备偏好 `default-view` 分开，
-客户端运行时以 `atlas:@miorin/dsh-watched-sessions#default-view` 提供 `version: 1` 服务（`view`），
-区分 `explicit`、`inherited`（`all`）与 `unavailable`，写后回读并立即切换当前页面视图，停用时释放订阅。
+Host 以 `dsh-watched-sessions` 为配置项 ID，`view` 的可选值为 `all`、`collapsed` 和 `attention`。
+详情页通过 `configForms` 接入[共享偏好库](../../../packages/dsh-client-preferences/README.zh.md)，
+仅迁移旧键 `dsh.watched-sessions.default-view.v1`。
+首次确认默认值时，若用户已在本页切换视图或新增常驻会话，保留当前视图。
+此后详情页保存与其他窗口的更改只更新默认选项。
+保存失败时保留已确认的值，在设置行下提示。
+
+[Atlas 声明](../atlas/settings.json)中，`default-view` 的 `view` 作用域为 `profile`。
+Host 通过 `atlas:@miorin/dsh-watched-sessions#default-view` 提供 `view.read` 和 `view.write`，
+写入时传递读取到的配置修订号，冲突交由调用方处理。
+Atlas Profile 确认保存后，调用当前页同名 Client 服务的 `view.applied(value)`，只切换本页视图。
+常驻会话 ID、顺序和表会话开关仍保存在本机，通过 `storage` 事件同步。
 
 当前视图保留在本次 `apply` 创建的状态中，侧栏重新挂载时继续使用。
 点击标题只切换当前视图。新增常驻会话时，当前视图回到「全部」，避免刚放下的会话被收起或过滤。
@@ -114,4 +115,3 @@
 `@miorin/dsh-session-list` 统一维护[需关注判据](../../../packages/dsh-session-list/src/attention.ts)
 和[草稿服务连接](../../../packages/dsh-session-list/src/drafts.ts)。
 标题栏布局与样式对齐 `@miorin/dsh-background-jobs-sidebar`。
-

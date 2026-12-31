@@ -23,6 +23,6 @@ Keep the native workspace membership, regular pin, filter, and ordering semantic
 
 ## Build, check, and format
 
-- On checkout, first run `pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile`
+- On checkout, first run `pnpm --dir ../../packages/dsh-client-preferences install --frozen-lockfile`
   to build the linked package, then `pnpm install --frozen-lockfile` here.
   Run `npm test`, `npm run check`, and `npm pack --dry-run --json` to verify.
