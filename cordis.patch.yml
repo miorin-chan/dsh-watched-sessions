@@ -1,6 +1,4 @@
-# Activates the bundle. The Host half serves the authenticated session runtime
-# endpoint; the Client half ships through package.json `dsh.client` and carries
-# Watched sessions and Watch Mode.
+# Register the profile default view and authenticated runtime endpoint.
 - insert:
     - id: dsh-watched-sessions
       name: '@miorin/dsh-watched-sessions'

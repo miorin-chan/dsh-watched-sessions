@@ -31,7 +31,7 @@ import { LABELS, NS } from './labels'
 import { createRuntimeClient, formatDuration } from './runtime'
 import { buildWatchModeCss, WatchModeOverlay, WatchedSettings } from './watch-mode-settings'
 import { createWatchMode, WATCH_MODE_STORAGE_KEY, type WatchMode } from './watch-mode'
-import { canWatch, createWatched, DEFAULT_VIEW_STORAGE_KEY, STORAGE_KEY, type Watched } from './watched'
+import { canWatch, createWatched, STORAGE_KEY, type Watched, type WatchedView } from './watched'
 import { EyeIcon, Fold, WatchedArea, WatchedReturnTarget, WatchIcon } from './watched-area'
 
 const BUNDLE = '@miorin/dsh-watched-sessions'
@@ -74,14 +74,14 @@ function mountMenu(ctx: PluginContext, watched: Watched, watchMode: WatchMode) {
 }
 
 export const inject = [
-  'locale', 'slots', 'contextMenus', 'workspaces', 'sessions', 'uiWorkspace',
+  'locale', 'slots', 'configForms', 'contextMenus', 'workspaces', 'sessions', 'uiWorkspace',
 ] satisfies (keyof Context)[]
 
 type PluginContext = Pick<Context, (typeof inject)[number] | 'effect' | 'on' | 'provide'>
 
 export function apply(owner: Context): void {
   const ctx: PluginContext = owner
-  const watched = createWatched(resolveLocalStorage)
+  const watched = createWatched(resolveLocalStorage, ctx.configForms.get<{ view: WatchedView }>(NS))
   const watchMode = createWatchMode(resolveLocalStorage())
   const drafts = connectDrafts(owner)
   const runtime = createRuntimeClient()
@@ -106,10 +106,9 @@ export function apply(owner: Context): void {
   }, `${NS}: runtime`)
   ctx.effect(() => {
     const unwatch = watchStorageKeys(
-      [STORAGE_KEY, DEFAULT_VIEW_STORAGE_KEY, WATCH_MODE_STORAGE_KEY],
+      [STORAGE_KEY, WATCH_MODE_STORAGE_KEY],
       key => {
         if (key === STORAGE_KEY || key === null) watched.sync()
-        if (key === DEFAULT_VIEW_STORAGE_KEY || key === null) watched.defaultView.sync()
         if (key === WATCH_MODE_STORAGE_KEY || key === null) watchMode.sync()
       },
     )

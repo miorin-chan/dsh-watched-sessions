@@ -14,7 +14,7 @@
     }
   },
   "preferences": [
-    { "id": "view", "scope": "device", "values": ["all", "collapsed", "attention"] }
+    { "id": "view", "scope": "profile", "values": ["all", "collapsed", "attention"] }
   ],
   "items": [
     {
@@ -77,14 +77,14 @@
         "zh": "常驻列表默认视图"
       },
       "description": {
-        "de": "Die Ansicht wechselt beim Anwenden sofort und gilt beim nächsten Öffnen auf diesem Gerät.",
-        "en": "Apply to switch this page now and use this view next time on this device.",
-        "es": "Al aplicar, la vista cambiará en esta página y se usará al volver a abrirla en este dispositivo.",
-        "fr": "Appliquez cette vue à la page actuelle et aux prochaines ouvertures sur cet appareil.",
-        "ja": "適用するとこのページの表示がすぐに切り替わり、次回この端末で開くときも同じ表示になります。",
-        "pt": "Ao aplicar, a visualização muda nesta página e será usada na próxima abertura neste dispositivo.",
-        "ru": "После применения вид сразу изменится на этой странице и сохранится для следующих запусков на этом устройстве.",
-        "zh": "应用后，本页会立即切换视图。下次在这台设备上打开时也会使用该视图。"
+        "de": "Die Ansicht wechselt sofort auf dieser Seite und gilt beim nächsten Öffnen mit diesem Profil.",
+        "en": "Apply to switch this page now and use this view next time you open this profile.",
+        "es": "Al aplicar, la vista cambiará en esta página y se usará la próxima vez que abra este perfil.",
+        "fr": "La vue change immédiatement sur cette page et sera utilisée à la prochaine ouverture de ce profil.",
+        "ja": "適用するとこのページの表示がすぐに切り替わり、次回このプロファイルで開くときも同じ表示になります。",
+        "pt": "Ao aplicar, a visualização muda nesta página e será usada na próxima vez que você abrir este perfil.",
+        "ru": "Вид сразу изменится на этой странице и сохранится для следующего открытия этого профиля.",
+        "zh": "应用后，本页会立即切换视图。下次使用同一配置打开页面时也会采用此视图。"
       },
       "options": [
         {

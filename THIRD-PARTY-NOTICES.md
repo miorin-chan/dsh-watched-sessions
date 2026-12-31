@@ -7,17 +7,25 @@ The published artifacts bundle third-party code from these packages:
 
 | Package | Version | License | Bundled in | Source |
 | --- | --- | --- | --- | --- |
+| `@deepseek-ai/cosmokit` | `1.11.1-alpha.1` | MIT | `index.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/vendor/cosmokit> |
 | `@deepseek-ai/dsh-api-workspace-controller` | `0.4.1-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/api/workspace-controller> |
 | `@deepseek-ai/dsh-client-ui-workspace` | `0.4.1-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/client/ui-workspace> |
 | `@deepseek-ai/dsh-util-text-search` | `0.4.1-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/text-search> |
 | `@deepseek-ai/dsh-util-values` | `0.4.1-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/values> |
 | `@deepseek-ai/dsh-util-workspace-path` | `0.4.1-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/workspace-path> |
+| `@deepseek-ai/schemastery` | `3.21.1-alpha.1` | MIT | `index.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/vendor/schemastery> |
 | `clsx` | `2.1.1` | MIT | `client.js` | <https://github.com/lukeed/clsx> |
 | `fuzzysort` | `4.0.2` | MIT | `client.js` | <https://github.com/farzher/fuzzysort> |
 
 ### Included via Workspace Packages
 
-#### `@miorin/dsh-session-list` (`0.2.6`) in `client.js`
+#### `@miorin/dsh-plugin-knobs-ui` (`0.1.5`) in `client.js`
+
+- `src/tri-switch.tsx` adapts the track, thumb, colors, focus ring and disabled dimming
+  of `Switch` (`src/client/Switch.tsx`, `Switch.module.css`) and the indeterminate dash of `Checkbox`
+  from `@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.3`, licensed under the MIT License.
+
+#### `@miorin/dsh-session-list` (`0.2.6`) in `client.js`, `index.js`
 
 - `src/WorkspaceBrowser.tsx` and `src/ConversationRow.tsx` adapt workspace browser and row presentation logic
   from DeepSeek Harness (`@deepseek-ai/dsh-client-ui-workspace`, `src/client/rows/WorkspaceBrowser.tsx`,
@@ -25,7 +33,33 @@ The published artifacts bundle third-party code from these packages:
 
 ### License Texts
 
-#### `@deepseek-ai/dsh-api-workspace-controller`, `@deepseek-ai/dsh-client-ui-workspace`, `@deepseek-ai/dsh-util-text-search`, `@deepseek-ai/dsh-util-values`, `@deepseek-ai/dsh-util-workspace-path`, `@miorin/dsh-session-list (DeepSeek Harness — MIT)` — MIT
+#### `@deepseek-ai/cosmokit`, `@deepseek-ai/schemastery` — MIT
+
+```text
+MIT License
+
+Copyright (c) 2021-present Shigma
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+#### `@deepseek-ai/dsh-api-workspace-controller`, `@deepseek-ai/dsh-client-ui-workspace`, `@deepseek-ai/dsh-util-text-search`, `@deepseek-ai/dsh-util-values`, `@deepseek-ai/dsh-util-workspace-path`, `@miorin/dsh-plugin-knobs-ui (DeepSeek Harness — MIT)`, `@miorin/dsh-session-list (DeepSeek Harness — MIT)` — MIT
 
 ```text
 MIT License

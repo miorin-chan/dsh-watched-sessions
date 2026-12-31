@@ -6,6 +6,7 @@ import {
   assertEightLocaleParity,
   createMemoryStorage,
   createObservableSource,
+  createTestConfigForm,
   createTestContext,
   installDomEnvironment,
   loadClientBundle,
@@ -38,7 +39,7 @@ const {
   createOrdinaryListScope,
   createRuntimeClient,
   createWatchMode,
-  createWatched,
+  createWatched: mountWatched,
   deriveSearchResults,
   matchSessionMetadata,
   sessionSearchIndex,
@@ -58,10 +59,16 @@ const {
   WatchModeOverlay,
 } = plugin.__test
 
+function createWatched(source, form = createTestConfigForm({ view: 'all' })) {
+  return mountWatched(source, form)
+}
+
 const ids = ['alpha', 'beta', 'gamma']
 const session = (id, extra = {}) => ({ id, blank: false, origin: 'session', ...extra })
 
-function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {} } = {}) {
+function fixture({
+  compatible = true, startEmpty = false, nativeSearch = () => {}, form = createTestConfigForm({ view: 'all' }),
+} = {}) {
   const nativeStore = { spec: { persist: 'dsh.workspace.view.v5' }, create() {} }
   const hooks = Object.fromEntries(
     ['workspaceActionRequest', 'contextMenuOpener', 'directoryFlow', 'hostInfo', 'workspaceShortcuts', 'shortcuts',
@@ -100,6 +107,7 @@ function fixture({ compatible = true, startEmpty = false, nativeSearch = () => {
       },
     },
   })
+  ctx.configForms.register('dsh-watched-sessions', form)
   const baseSlots = Object.getPrototypeOf(ctx.slots) as TestSlotRegistry
   const scopedSlots = ctx.slots
   const flatten = (entry: TestStoredSlotEntry) => (
@@ -817,83 +825,73 @@ test('keeps the native view active when its binding is incompatible', () => {
   }
 })
 
-test('restores only valid watched defaults and keeps the ordinary list and Watch Mode independent', () => {
+test('migrates a valid watched default without changing order, the ordinary view or Watch Mode', async () => {
   storage.clear()
   setSaved('["alpha","beta"]')
   storage.setItem(LIST_VIEW_KEY, 'attention')
+  storage.setItem(DEFAULT_VIEW_KEY, 'collapsed')
   storage.setItem(WATCH_MODE_STORAGE_KEY, 'true')
-  assert.equal(createWatched(storage).getSnapshot().view, 'all')
-  for (const value of ['all', 'collapsed', 'attention']) {
-    const watched = createWatched(storage)
-    const current = watched.getSnapshot()
-    assert.equal(watched.defaultView.set(value), true)
-    assert.equal(watched.defaultView.getSnapshot(), value)
-    assert.equal(watched.getSnapshot(), current)
-    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), value)
-    const reopened = createWatched(storage)
-    assert.equal(reopened.getSnapshot().view, value)
-    reopened.cycleView()
-    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), value)
-  }
-  for (const value of ['', 'inactive', 'toString', '__proto__', '"collapsed"', 'ATTENTION']) {
-    storage.setItem(DEFAULT_VIEW_KEY, value)
-    const watched = createWatched(storage)
-    assert.equal(watched.getSnapshot().view, 'all', value)
-    assert.equal(watched.defaultView.getSnapshot(), 'all')
-    assert.equal(watched.defaultView.set(value), false)
-    assert.equal(watched.defaultView.getSnapshot(), 'all')
-    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), value)
-  }
+  const form = createTestConfigForm({ view: 'all' })
+  const watched = createWatched(storage, form)
+  assert.equal(watched.getSnapshot().view, 'collapsed')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(form.writes, [{ kind: 'mutate', ops: [{ op: 'set', path: ['view'], value: 'collapsed' }], expectedRevision: 1 }])
+  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), null)
   assert.equal(saved(), '["alpha","beta"]')
   assert.equal(storage.getItem(LIST_VIEW_KEY), 'attention')
   assert.equal(storage.getItem(WATCH_MODE_STORAGE_KEY), 'true')
-})
-
-test('an inaccessible client store falls back to all and cannot accept a new default', () => {
-  const blocked = createMemoryStorage()
-  blocked.setBlocked(true)
-  for (const source of [undefined, blocked]) {
-    const watched = createWatched(source)
-    assert.equal(watched.getSnapshot().view, 'all')
-    watched.cycleView()
-    assert.equal(watched.defaultView.set('attention'), false)
-    assert.equal(watched.defaultView.getSnapshot(), 'all')
-    assert.equal(watched.getSnapshot().view, 'collapsed')
+  watched.dispose()
+  assert.equal(form.listenerCount, 0)
+  for (const invalid of ['', 'inactive', 'toString', '__proto__', '"collapsed"', 'ATTENTION']) {
+    storage.setItem(DEFAULT_VIEW_KEY, invalid)
+    const next = createTestConfigForm({ view: 'all' })
+    assert.equal(createWatched(storage, next).getSnapshot().view, 'all')
+    assert.deepEqual(next.writes, [])
+    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), invalid)
   }
 })
 
-test('samples the default at apply and keeps the page view through storage events and sidebar remounts', () => {
+test('first ready updates only untouched sections, including when the old store is blocked', () => {
+  const blocked = createMemoryStorage()
+  blocked.setBlocked(true)
+  const form = createTestConfigForm()
+  const untouched = createWatched(blocked, form)
+  const cycled = createWatched(undefined, form)
+  const added = createWatched(createMemoryStorage(), form)
+  cycled.cycleView()
+  added.watch('beta', 'Beta')
+  form.publish({ status: 'ready', value: { view: 'attention' }, user: { view: 'attention' }, base: { view: 'all' }, revision: 3 })
+  assert.equal(untouched.getSnapshot().view, 'attention')
+  assert.equal(cycled.getSnapshot().view, 'collapsed')
+  assert.equal(added.getSnapshot().view, 'all')
+  assert.deepEqual(form.writes, [])
+})
+
+test('keeps the page view through profile changes, storage events and sidebar remounts', async () => {
   storage.clear()
   setSaved('["alpha"]')
-  storage.setItem(DEFAULT_VIEW_KEY, 'collapsed')
-  const f = fixture({ startEmpty: true })
+  const form = createTestConfigForm({ view: 'collapsed' })
+  const f = fixture({ startEmpty: true, form })
   plugin.apply(f.ctx)
   try {
-    storage.setItem(DEFAULT_VIEW_KEY, 'attention')
+    storage.setItem(DEFAULT_VIEW_KEY, 'all')
     listeners.get('storage')?.({ key: DEFAULT_VIEW_KEY })
     f.mountNative()
     const watched = f.ctx.slots.entriesOfSlot()[0].inject().section.watched
     assert.equal(watched.getSnapshot().view, 'collapsed')
-    assert.equal(watched.defaultView.getSnapshot(), 'attention')
+    assert.equal(watched.defaultView.profile.getSnapshot().view, 'collapsed')
     watched.cycleView()
-    assert.equal(watched.defaultView.set('collapsed'), true)
+    assert.equal(await watched.defaultView.profile.set('view', 'all'), true)
     f.unmountNative()
     assert.equal(f.bySlot().length, 0)
     f.mountNative()
     const remounted = f.ctx.slots.entriesOfSlot()[0].inject().section.watched
     assert.equal(remounted.getSnapshot().view, 'attention')
-    remounted.watch('beta', 'Beta')
-    assert.equal(remounted.getSnapshot().view, 'all')
-    remounted.cycleView()
-    remounted.place('gamma')
-    assert.equal(remounted.getSnapshot().view, 'all')
-    assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'collapsed')
-    assert.equal(createWatched(storage).getSnapshot().view, 'collapsed')
-    remounted.cycleView()
     storage.clear()
     listeners.get('storage')?.({ key: null })
-    assert.equal(remounted.defaultView.getSnapshot(), 'all')
-    assert.equal(remounted.getSnapshot().view, 'collapsed')
+    assert.equal(remounted.defaultView.profile.getSnapshot().view, 'all')
+    assert.equal(remounted.getSnapshot().view, 'attention')
+    assert.deepEqual(remounted.getSnapshot().ids, [])
   } finally {
     f.stop()
   }
@@ -1452,12 +1450,12 @@ test('switches icons, titles, and overlay CSS in watch mode', () => {
 
 test('the shared detail panel saves only the next view and reports failed writes without changing selection', async t => {
   storage.clear()
-  storage.setItem(DEFAULT_VIEW_KEY, 'collapsed')
+  const form = createTestConfigForm({ view: 'collapsed' })
   const dom = installDomEnvironment({ fromUrl: import.meta.url })
   Object.defineProperty(dom.window, 'localStorage', { value: storage, configurable: true })
   const uiBundle = loadClientBundle(BUNDLE_URL, { expectedId: BUNDLE_ID })
   const roots = uiBundle.createRootManager()
-  const f = fixture()
+  const f = fixture({ form })
   uiBundle.plugin.apply(f.ctx)
   t.after(async () => {
     storage.setBlocked(false)
@@ -1507,18 +1505,22 @@ test('the shared detail panel saves only the next view and reports failed writes
   assert.ok(mounted.container.textContent?.includes('Takes effect the next time you open or reload the page.'))
   await roots.act(async () => { f.ctx.locale.setLocale('zh') })
 
-  storage.setBlocked({ write: true })
+  await roots.act(async () => { form.setWritable(false) })
+  assert.ok(tabs().every(tab => tab.disabled))
+  await roots.act(async () => { form.setWritable(true) })
+  form.setRejectWrites(true)
   await roots.act(async () => { tabByText('需关注').click() })
   assert.equal(tabByText('收起').getAttribute('aria-selected'), 'true')
-  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'collapsed')
+  assert.equal(form.getSnapshot().value.view, 'collapsed')
   assert.equal(mounted.container.querySelector('[role="alert"]')?.textContent, '未能保存设置。')
 
-  storage.setBlocked(false)
+  form.setRejectWrites(false)
   await roots.act(async () => { tabByText('需关注').click() })
   assert.equal(tabByText('需关注').getAttribute('aria-selected'), 'true')
   assert.ok(!mounted.container.querySelector('[role="alert"]'))
   assert.equal(watched.getSnapshot().view, 'collapsed')
-  assert.equal(createWatched(storage).getSnapshot().view, 'attention')
+  assert.equal(createWatched(storage, form).getSnapshot().view, 'attention')
+  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), null)
 
   const sw = mounted.container.querySelector<HTMLButtonElement>('[role="switch"]')
   assert.ok(sw)
@@ -1649,58 +1651,35 @@ test('publishes deduplicated ordinary list scope, resets on teardown, and clears
   assert.equal(needsAttention('watched-pin', { ...attentionCtx, pinned: new Set(), current: 'watched-pin' }), true)
 })
 
-test('Atlas device view distinguishes inherited all from explicit, switches live view on write, and releases on unload', () => {
+test('Atlas only switches the applying page and releases its callback on unload', () => {
   storage.clear()
   const decl = JSON.parse(readFileSync(new URL('../atlas/settings.json', import.meta.url), 'utf8'))
-  assert.deepEqual(decl.preferences, [{ id: 'view', scope: 'device', values: ['all', 'collapsed', 'attention'] }])
-  assert.deepEqual(decl.items.map((i: { id: string; control: string }) => [i.id, i.control]), [
+  const values = ['all', 'collapsed', 'attention']
+  assert.deepEqual(decl.preferences, [{ id: 'view', scope: 'profile', values }])
+  assert.deepEqual(decl.items.map(i => [i.id, i.control]), [
     ['enabled', 'switch'], ['default-view', 'choice'],
   ])
-  const f = fixture()
+  assert.deepEqual(decl.items[1].options.map(({ id, target }) => [id, target]), values.map(view => [view, { view }]))
+  const form = createTestConfigForm({ view: 'all' })
+  const f = fixture({ form })
   plugin.apply(f.ctx)
   const key = 'atlas:@miorin/dsh-watched-sessions#default-view'
-  const svc = f.ctx.get(key) as { version: number; view: { read(): any; write(v: any): void; subscribe(fn: () => void): () => void } }
-  assert.equal(svc?.version, 1)
-  assert.deepEqual(svc.view.read(), { state: 'inherited', value: 'all' })
-
-  const events: any[] = []
-  const unsub = svc.view.subscribe(() => events.push(svc.view.read()))
-  // Explicit 'all' notifies Atlas subscribers; same-origin removal restores inherited 'all'.
-  svc.view.write('all')
-  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'all')
-  storage.removeItem(DEFAULT_VIEW_KEY)
-  listeners.get('storage')?.({ key: DEFAULT_VIEW_KEY })
-  // Explicit 'collapsed' writes without touching session-list-toggle key.
-  svc.view.write('collapsed')
-  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), 'collapsed')
-  assert.equal(storage.getItem(LIST_VIEW_KEY), null)
-  assert.deepEqual(events, [
-    { state: 'explicit', value: 'all' },
-    { state: 'inherited', value: 'all' },
-    { state: 'explicit', value: 'collapsed' },
-  ])
-  unsub()
-
-  // Invalid values and unreadable/invalid storage are rejected without mutating state.
-  for (const invalid of ['', 'All', '__proto__', null, 123]) {
-    assert.throws(() => svc.view.write(invalid), /Invalid/)
-  }
-  storage.setItem(DEFAULT_VIEW_KEY, 'broken')
-  assert.deepEqual(svc.view.read(), { state: 'unavailable', reason: 'invalid' })
-  assert.throws(() => svc.view.write('attention'), /unavailable/)
-  storage.setItem(DEFAULT_VIEW_KEY, 'collapsed')
-
-  // Direct createWatched unit check: Atlas write updates live section immediately while native defaultView.set keeps live view alone.
-  const watched = createWatched(storage)
-  assert.equal(watched.getSnapshot().view, 'collapsed')
-  assert.equal(watched.defaultView.set('attention'), true)
-  assert.equal(watched.getSnapshot().view, 'collapsed')
-  watched.view.write('all')
+  const svc = f.ctx.get(key)
+  assert.equal(svc.version, 1)
+  const watched = f.ctx.slots.entriesOfSlot()[0].inject().section.watched
+  const other = createWatched(storage, form)
+  form.replaceValue({ view: 'collapsed' })
+  assert.throws(() => svc.view.applied('bad'), /Invalid list view/)
   assert.equal(watched.getSnapshot().view, 'all')
-
+  svc.view.applied('collapsed')
+  assert.equal(watched.getSnapshot().view, 'collapsed')
+  assert.equal(other.getSnapshot().view, 'all')
+  assert.equal(storage.getItem(DEFAULT_VIEW_KEY), null)
+  assert.deepEqual(form.writes, [])
+  other.dispose()
   f.stop()
   assert.equal(f.ctx.get(key), undefined)
-  assert.deepEqual(svc.view.read(), { state: 'unavailable', reason: 'inactive' })
-  assert.throws(() => svc.view.write('all'), /Inactive/)
-  assert.throws(() => svc.view.subscribe(() => {}), /Inactive/)
+  assert.equal(form.listenerCount, 0)
+  svc.view.applied('attention')
+  assert.equal(watched.getSnapshot().view, 'collapsed')
 })

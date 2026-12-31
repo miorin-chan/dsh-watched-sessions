@@ -135,6 +135,7 @@ test('host plugin registers authenticated runtime route and aborts on disposal',
   const loggedErrors: Array<[string, ...unknown[]]> = []
   const effects: Array<() => Promise<void> | void> = []
   const ctx = {
+    inject() {},
     logger: { warn(...args: [string, ...unknown[]]) { loggedErrors.push(args) } },
     effect(fn: () => () => Promise<void> | void) { effects.push(fn()) },
     connection: {

@@ -1,6 +1,8 @@
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { createAtlasStoredPreference, resolveLocalStorage, type StorageOption } from '@miorin/dsh-client-preferences'
+import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
+import { createProfilePreferences } from '@miorin/dsh-client-preferences/profile'
+import { resolveLocalStorage, type StorageOption } from '@miorin/dsh-client-preferences'
 import { isListedSession } from '@miorin/dsh-session-list/catalog'
 import { NEXT_LIST_VIEW, isListView, type ListView } from '@miorin/dsh-session-list/preferences'
 
@@ -67,8 +69,7 @@ function decodeIds(value: string | null): readonly SessionId[] {
   return []
 }
 
-/** Sample the default once per apply. Later preference changes leave the live section alone. */
-export function createWatched(storage: StorageOption) {
+export function createWatched(storage: StorageOption, form: ConfigForm<{ view: WatchedView }>) {
   let snapshot: WatchedSnapshot = { ids: [], view: 'all' }
   const listeners = new Set<() => void>()
 
@@ -106,24 +107,29 @@ export function createWatched(storage: StorageOption) {
     publish({ ...snapshot, saveFailure: save(snapshot.ids, snapshot.saveFailure.retries + 1) })
   }
 
-  const viewPref = createAtlasStoredPreference<WatchedView>({
-    key: DEFAULT_VIEW_STORAGE_KEY,
-    defaultValue: 'all',
-    validate: isListView,
-    label: 'view',
-    storage: storage ?? null,
-    onWriteFailure: 'keep',
-    onAtlasCommit: after => {
-      publish({ ...snapshot, view: after.value })
+  const profile = createProfilePreferences<{ view: ListView }>(form, {
+    view: {
+      defaultValue: 'all',
+      validate: isListView,
+      readLegacy() {
+        const value = resolveLocalStorage(storage ?? null)?.getItem(DEFAULT_VIEW_STORAGE_KEY)
+        return isListView(value) ? value : undefined
+      },
+      clearLegacy(value) {
+        const local = resolveLocalStorage(storage ?? null)
+        if (local?.getItem(DEFAULT_VIEW_STORAGE_KEY) === value) local.removeItem?.(DEFAULT_VIEW_STORAGE_KEY)
+      },
     },
   })
-
-  const defaultView = {
-    getSnapshot: viewPref.getSnapshot,
-    subscribe: viewPref.subscribe,
-    set: viewPref.set,
-    sync: viewPref.sync,
+  let awaitingDefault = !profile.isReady()
+  let disposed = false
+  function select(view: WatchedView) {
+    awaitingDefault = false
+    publish({ ...snapshot, view })
   }
+  profile.subscribe(() => {
+    if (awaitingDefault && profile.isReady()) select(profile.getSnapshot().view)
+  })
 
   /** A newly watched session must stay visible, so adding one reopens the full section. */
   function update(change: (current: readonly SessionId[]) => readonly SessionId[], menuMove?: MenuMove): void {
@@ -131,6 +137,7 @@ export function createWatched(storage: StorageOption) {
     const next = change(current)
     if (sameIds(next, current)) return
     const added = next.some(id => !current.includes(id))
+    if (added) awaitingDefault = false
     publish({
       ids: next,
       saveFailure: save(next),
@@ -139,18 +146,27 @@ export function createWatched(storage: StorageOption) {
     })
   }
 
-  snapshot = { ids: read(), view: viewPref.getSnapshot() }
+  snapshot = { ids: read(), view: profile.getSnapshot().view }
   return {
-    defaultView,
-    view: viewPref.accessor,
-    dispose: viewPref.dispose,
+    defaultView: { profile, form },
+    view: {
+      applied(value: unknown) {
+        if (!isListView(value)) throw new TypeError('Invalid list view')
+        if (!disposed) select(value)
+      },
+    },
+    dispose() {
+      disposed = true
+      profile.dispose()
+      listeners.clear()
+    },
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
     sync() { publish({ ...snapshot, ids: read() }) },
-    cycleView() { publish({ ...snapshot, view: NEXT_LIST_VIEW[snapshot.view] }) },
+    cycleView() { select(NEXT_LIST_VIEW[snapshot.view]) },
     watch(id: SessionId, title: string) {
       update(current => current.includes(id) ? current : [...current, id], { id, title, to: 'top' })
     },

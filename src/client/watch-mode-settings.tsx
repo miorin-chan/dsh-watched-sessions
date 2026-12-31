@@ -1,8 +1,8 @@
 import { IconClockOutlineMedium, IconPanelLeftOutlineMedium, SegmentedControl, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { PropsHooks, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
-import { useId, useState, useSyncExternalStore } from 'react'
+import { KnobRow, KnobsPanel, useKnobConfigForm, useKnobField } from '@miorin/dsh-plugin-knobs-ui'
+import { useId, useSyncExternalStore } from 'react'
 // @deepseek-ai/dsh-client-ui-workspace 0.3.0-rc.4, src/client/rows/Rows.module.css: rowResting, timestamp, time, hoverContent, hoverTime.
 import rowsCss from '@deepseek-ai/dsh-client-ui-workspace/src/client/rows/Rows.module.css'
 import iconSvg from '../../icon.svg'
@@ -77,14 +77,21 @@ export function WatchedSettings({ view, defaultView, watchMode, t }: {
   t: PropsLocale<'dsh-watched-sessions'>['t'] | WatchedTranslate
 }) {
   const id = useId()
-  const selected = useSyncExternalStore(defaultView.subscribe, defaultView.getSnapshot)
-  const [failed, setFailed] = useState(false)
+  const { profile, form } = defaultView
+  const { status } = useKnobConfigForm(form)
+  const { view: saved } = useSyncExternalStore(profile.subscribe, profile.getSnapshot)
+  const field = useKnobField<WatchedView>({
+    value: saved,
+    status: !profile.isReady() && status === 'ready' ? 'loading' : status,
+    writable: profile.isWritable(),
+    save: next => profile.set('view', next),
+  })
   const enabled = useSyncExternalStore(watchMode.subscribe, watchMode.getSnapshot)
   if (view !== 'page') return null
   const defaultViewLabel = t('defaultView')
   const label = t('watchMode')
   return (
-    <KnobsPanel scope="@miorin/dsh-watched-sessions" heading={t('settingsSection')} note={t('localOnly')}
+    <KnobsPanel scope="@miorin/dsh-watched-sessions" heading={t('settingsSection')}
       styles={SETTINGS_STYLES} data-dsh-watched-sessions-settings="">
       <KnobRow
         data-dsh-default-view=""
@@ -92,19 +99,20 @@ export function WatchedSettings({ view, defaultView, watchMode, t }: {
         icon={<IconPanelLeftOutlineMedium size={16} />}
         title={defaultViewLabel}
         description={t('defaultViewHint')}
-        feedback={failed ? { id: `${id}-error`, text: t('saveFailed'), tone: 'alert' } : undefined}
+        aria-busy={field.busy || undefined} feedback={field.rowFeedback(t, `${id}-status`)}
         control={
           <SegmentedControl<WatchedView>
             id={id}
             className={DEFAULT_VIEW_CONTROL}
             label={`${t('settingsSection')} · ${defaultViewLabel}`}
-            value={selected}
+            value={field.committed}
+            disabled={field.disabled}
             options={[
               { value: 'all', label: t('viewAll') },
               { value: 'collapsed', label: t('viewCollapsed') },
               { value: 'attention', label: t('viewAttention') },
             ]}
-            onChange={next => { setFailed(!defaultView.set(next)) }}
+            onChange={next => { void field.commit(next) }}
           />
         }
       />
@@ -113,7 +121,7 @@ export function WatchedSettings({ view, defaultView, watchMode, t }: {
         icon={<IconClockOutlineMedium size={16} />}
         title={label}
         onTitleClick={() => { watchMode.setEnabled(!enabled) }}
-        description={t('watchModeHint')}
+        description={`${t('watchModeHint')} ${t('localOnly')}`}
         control={<Switch checked={enabled} onChange={next => { watchMode.setEnabled(next) }} label={label} />}
       />
     </KnobsPanel>
