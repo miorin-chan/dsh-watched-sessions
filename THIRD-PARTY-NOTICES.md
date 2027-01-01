@@ -25,7 +25,7 @@ The published artifacts bundle third-party code from these packages:
   of `Switch` (`src/client/Switch.tsx`, `Switch.module.css`) and the indeterminate dash of `Checkbox`
   from `@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.3`, licensed under the MIT License.
 
-#### `@miorin/dsh-session-list` (`0.2.6`) in `client.js`, `index.js`
+#### `@miorin/dsh-session-list` (`0.2.7`) in `client.js`, `index.js`
 
 - `src/WorkspaceBrowser.tsx` and `src/ConversationRow.tsx` adapt workspace browser and row presentation logic
   from DeepSeek Harness (`@deepseek-ai/dsh-client-ui-workspace`, `src/client/rows/WorkspaceBrowser.tsx`,
