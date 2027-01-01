@@ -335,7 +335,7 @@ function useWatchedCount(props: Pick<WatchedHeaderSlotProps, 'useSessions' | 'us
   const unsaved = props.useWatched(state => !!state.saveFailure)
   const watchMode = props.useWatchMode(value => value)
   const count = useMemo(
-    () => visibleWatchedIds(sessions, workspaces?.archivedSessionIds ?? [], watchedIds).length,
+    () => visibleWatchedIds(sessions, workspaces?.archivedSessionIds ?? [], watchedIds, workspaces?.deletingSessionIds ?? []).length,
     [sessions, workspaces, watchedIds],
   )
   return { count, watchMode, unsaved }
@@ -573,7 +573,7 @@ function LiveWatchedDialog(props: WatchedHeaderSlotProps): ReactNode {
   }, [props.workspaceT])
 
   const items = useMemo((): readonly WatchedDialogItem[] => {
-    const visible = visibleWatchedIds(sessions, workspaces?.archivedSessionIds ?? [], watchedIds)
+    const visible = visibleWatchedIds(sessions, workspaces?.archivedSessionIds ?? [], watchedIds, workspaces?.deletingSessionIds ?? [])
     const workspaceBySession = new Map<string, string>()
     for (const item of workspaces?.items ?? []) {
       const name = resolveWorkspaceName(item, defaultWorkspaceName)

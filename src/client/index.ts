@@ -48,9 +48,10 @@ function mountMenu(ctx: PluginContext, watched: Watched, watchMode: WatchMode) {
     target: 'session', id: `${NS}.toggle`, order: 110,
     observe: () => [watched, watchMode, ctx.sessions.list, ctx.workspaces.list, ctx.locale],
     resolve: ({ sessionId, displayTitle }) => {
-      const eligible = (id: typeof sessionId) => canWatch(
-        ctx.sessions.list.getSnapshot(), ctx.workspaces.list.getSnapshot().archivedSessionIds, id,
-      )
+      const eligible = (id: typeof sessionId) => {
+        const ws = ctx.workspaces.list.getSnapshot()
+        return canWatch(ctx.sessions.list.getSnapshot(), ws.archivedSessionIds, id, ws.deletingSessionIds)
+      }
       if (!eligible(sessionId)) return []
       const inWatchMode = watchMode.getSnapshot()
       const visible = watched.getSnapshot().ids.filter(eligible)
@@ -112,10 +113,18 @@ export function apply(owner: Context): void {
         if (key === WATCH_MODE_STORAGE_KEY || key === null) watchMode.sync()
       },
     )
-    const removeArchived = () => watched.removeArchived(ctx.workspaces.list.getSnapshot().archivedSessionIds)
-    removeArchived()
-    const unsubscribe = ctx.workspaces.list.subscribe(removeArchived)
-    return () => { unwatch(); unsubscribe() }
+    const pruneUnavailable = () => {
+      const ws = ctx.workspaces.list.getSnapshot()
+      const sessions = ctx.sessions.list.getSnapshot()
+      const confirmedDeleted = sessions.phase === 'ready'
+        ? ws.deletingSessionIds.filter(id => !Object.hasOwn(sessions.byId, id))
+        : []
+      watched.removeArchived([...ws.archivedSessionIds, ...confirmedDeleted])
+    }
+    pruneUnavailable()
+    const unsubscribeWorkspaces = ctx.workspaces.list.subscribe(pruneUnavailable)
+    const unsubscribeSessions = ctx.sessions.list.subscribe(pruneUnavailable)
+    return () => { unwatch(); unsubscribeWorkspaces(); unsubscribeSessions() }
   }, `${NS}: preferences`)
 
   const headerInject = (): WatchedHeaderInjected => ({

@@ -103,14 +103,14 @@ export function createWatchedSection(
       renderSlot, renderFactorySlot, useContextMenu, useContextMenuOpener, useSessionAccess, useSessions,
       useSessionStatus, home, t, open, requestSessionRename,
     } = input
-    const { archivedSessionIds, pinnedSessionIds } = rowState
+    const { archivedSessionIds, deletingSessionIds, pinnedSessionIds } = rowState
     const watchModeEnabled = useSyncExternalStore(watchMode.subscribe, watchMode.getSnapshot)
     const { ids, view: watchedView, menuMove, saveFailure } = useSyncExternalStore(watched.subscribe, watched.getSnapshot)
     const previousMenuMove = useRef(menuMove)
     const drafts = useSyncExternalStore(watchedDrafts.subscribe, watchedDrafts.getSnapshot)
     const statuses = useSessionStatus(value => value)
-    const watchedIds = useMemo(() => enabled ? visibleWatchedIds(list, archivedSessionIds, ids) : [],
-      [enabled, list, archivedSessionIds, ids])
+    const watchedIds = useMemo(() => enabled ? visibleWatchedIds(list, archivedSessionIds, ids, deletingSessionIds) : [],
+      [enabled, list, archivedSessionIds, deletingSessionIds, ids])
     const excluded = useMemo(() => new Set(watchedIds), [watchedIds])
     const watchedRows = useMemo(() => {
       if (!watchedIds.length) return []
@@ -121,7 +121,7 @@ export function createWatchedSection(
       const context = { list, statuses, pinned: new Set(pinnedSessionIds), current: watchedCurrentId, drafts }
       return new Set(watchedIds.filter(id => needsAttention(id, context)))
     }, [list, statuses, pinnedSessionIds, watchedCurrentId, drafts, watchedIds])
-    const watchDrag = useWatchDrag(enabled, watched, id => canWatch(list, archivedSessionIds, id))
+    const watchDrag = useWatchDrag(enabled, watched, id => canWatch(list, archivedSessionIds, id, deletingSessionIds))
     const renderRow = useMemo(() => renderWatchedRow(
       { renderSlot, useSessionStatus, useSessions }, runtime, labelWatched, watchModeEnabled,
     ), [renderSlot, useSessionStatus, useSessions, watchModeEnabled])

@@ -173,6 +173,38 @@ test('restores stored sessions, preserves visible order, and persists removals',
   assert.deepEqual(createWatched(storage).getSnapshot().ids, ['alpha', 'gamma'])
 })
 
+test('deleting sessions hide immediately, reappear on failure, and prune storage once deleted', () => {
+  storage.clear()
+  setSaved('["alpha","beta"]')
+  const f = fixture()
+  f.workspace.set({ archivedSessionIds: [], deletingSessionIds: [] })
+  plugin.apply(f.ctx)
+  try {
+    const { watched } = f.ctx.slots.entriesOfSlot()[0].inject().section
+    assert.deepEqual(watched.getSnapshot().ids, ['alpha', 'beta'])
+    const sessions = f.ctx.sessions.list
+
+    // In-flight deletion hides the row and disables menu eligibility without erasing storage yet.
+    f.workspace.set({ archivedSessionIds: [], deletingSessionIds: ['alpha'] })
+    assert.equal(canWatch(sessions.getSnapshot(), [], 'alpha', ['alpha']), false)
+    assert.deepEqual(watched.getSnapshot().ids, ['alpha', 'beta'])
+    assert.equal(saved(), '["alpha","beta"]')
+
+    // A failed deletion removes the id from deletingSessionIds and restores it in place.
+    f.workspace.set({ archivedSessionIds: [], deletingSessionIds: [] })
+    assert.equal(canWatch(sessions.getSnapshot(), [], 'alpha', []), true)
+    assert.deepEqual(watched.getSnapshot().ids, ['alpha', 'beta'])
+
+    // Once confirmed absent from a ready session catalog, localStorage is pruned.
+    f.workspace.set({ archivedSessionIds: [], deletingSessionIds: ['alpha'] })
+    sessions.set({ phase: 'ready', byId: { beta: session('beta'), gamma: session('gamma') } })
+    assert.deepEqual(watched.getSnapshot().ids, ['beta'])
+    assert.equal(saved(), '["beta"]')
+  } finally {
+    f.stop()
+  }
+})
+
 test('failed writes keep the live order through sync and retry only the latest snapshot', () => {
   const store = createMemoryStorage()
   store.setItem(WATCHED_KEY, '["alpha","beta","gamma"]')

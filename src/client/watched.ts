@@ -31,13 +31,23 @@ interface WatchedSnapshot {
   menuMove?: MenuMove
 }
 
-export function canWatch(list: SessionListState, archived: readonly SessionId[], id: SessionId): boolean {
+export function canWatch(
+  list: SessionListState,
+  archived: readonly SessionId[],
+  id: SessionId,
+  deleting: readonly SessionId[] = [],
+): boolean {
   const session = list.byId[id]
-  return session?.id === id && isListedSession(session) && !archived.includes(id)
+  return session?.id === id && isListedSession(session) && !archived.includes(id) && !deleting.includes(id)
 }
 
-export function visibleWatchedIds(list: SessionListState, archived: readonly SessionId[], ids: readonly SessionId[]) {
-  return ids.filter(id => canWatch(list, archived, id))
+export function visibleWatchedIds(
+  list: SessionListState,
+  archived: readonly SessionId[],
+  ids: readonly SessionId[],
+  deleting: readonly SessionId[] = [],
+) {
+  return ids.filter(id => canWatch(list, archived, id, deleting))
 }
 
 /** The destination is expressed in terms of a visible row, independently of hidden sessions. */
